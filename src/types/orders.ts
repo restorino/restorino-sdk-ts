@@ -83,6 +83,7 @@ export interface VitrineOrderRequest {
   pointsToRedeem?: number;
   orderNotes?: string;
   marketingConsent?: boolean;
+  termsAccepted?: boolean;
   subtotal?: number;
   tax?: number;
   deliveryFee?: number;

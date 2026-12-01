@@ -835,6 +835,11 @@ export interface PublicMenuResponse {
   restaurantName: string;
   currency: string;
   categories: PublicCategory[];
+  /**
+   * Suppléments actifs du restaurant (liste plate). Chaque entrée porte
+   * `productId` quand le supplément est rattaché à un plat précis.
+   */
+  supplements?: (ProductOption & { productId?: string | null })[];
   minimumOrderValue?: number;
   deliveryFee?: number;
   freeDeliveryThreshold?: number;
@@ -1045,6 +1050,7 @@ export interface VitrineOrderRequest {
   pointsToRedeem?: number;
   orderNotes?: string;
   marketingConsent?: boolean;
+  termsAccepted?: boolean;
   subtotal?: number;
   tax?: number;
   deliveryFee?: number;

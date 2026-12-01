@@ -25,8 +25,14 @@ export const api = new RestorinoClient({
 });
 
 env:
+  VITE_RESTORINO_API_URL=                        # '' = same origin, proxy /api
+  VITE_RESTAURANT_ID=1b9081bd-738a-4dbe-8089-0f3726741618   # demo seed
+
+CROSS-ORIGIN DEMO (Lovable / Bolt / v0 preview) — public reads only:
   VITE_RESTORINO_API_URL=https://api.restorino.com
-  VITE_RESTAURANT_ID=<restaurant-uuid>
+  credentials: 'omit'    # '*' + credentials is forbidden by the CORS spec
+  # menu / vitrine / SEO / reviews / tracking work. auth, customer and loyalty
+  # need the HttpOnly cookie → proxy /api through your own domain.
 
 ────────────────────────────────────────────────────────────────────────────
 2. NON-NEGOTIABLE RULES

@@ -69,12 +69,29 @@ export const api = new RestorinoClient({
 to the backend. For custom domains this proxy is mandatory: the backend does not
 grant credentialed CORS to tenant subdomains.
 
-Vite env:
+Vite env (same-origin proxy — required for the account tier):
+
+```bash
+VITE_RESTORINO_API_URL=
+VITE_RESTAURANT_ID=1b9081bd-738a-4dbe-8089-0f3726741618   # demo seed
+```
+
+Cross-origin demo (Lovable / Bolt / v0 preview) — **public reads only**:
 
 ```bash
 VITE_RESTORINO_API_URL=https://api.restorino.com
-VITE_RESTAURANT_ID=9b2f5f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b
 ```
+
+```ts
+// The preview origin is not in the backend CORS allowlist and the backend
+// only advertises `Access-Control-Allow-Origin: *` without credentials, so
+// `credentials: 'include'` makes the browser reject the response.
+credentials: 'omit'
+```
+
+Menu, vitrine, SEO, reviews and order/delivery tracking work this way.
+`auth`, `customer` and `loyalty` need the HttpOnly cookie: proxy `/api`
+through your own domain for those.
 
 ---
 
