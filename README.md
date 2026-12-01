@@ -107,13 +107,21 @@ The SDK is organized into intuitive, strongly-typed namespaces accessible from t
 import { RestorinoClient } from '@restorino/sdk';
 
 export const restorino = new RestorinoClient({
-  baseUrl: process.env.NEXT_PUBLIC_RESTORINO_API_URL || 'https://api.restorino.com',
-  restaurantId: '1b9081bd-738a-4dbe-8089-0f3726741618',
-  tenantId: '58853078-566b-4729-b9a5-1290f93fccec',
-  credentials: 'include',     // Uses secure HttpOnly cookies by default
+  // '' = same origin. Required for the account tier: the backend only grants
+  // credentialed CORS to first-party origins, so proxying /api is mandatory.
+  baseUrl: process.env.NEXT_PUBLIC_RESTORINO_API_URL ?? '',
+  restaurantId: process.env.NEXT_PUBLIC_RESTAURANT_ID,
+  tenantId: process.env.NEXT_PUBLIC_TENANT_ID,
+  credentials: 'include',     // HttpOnly cookie session (account tier)
   autoRefreshToken: true,    // Transparently refreshes access tokens on 401
   retries: 2,                // Retries transient 503 or network errors
 });
+
+// Public read-only surface from an arbitrary origin (Lovable / Bolt / v0):
+//   baseUrl: 'https://api.restorino.com',
+//   credentials: 'omit',   // '*' + credentials is forbidden by the CORS spec
+// That grants menu / vitrine / SEO / reviews / tracking only. auth, customer
+// and loyalty always need the cookie, hence a same-origin proxy.
 ```
 
 ---
