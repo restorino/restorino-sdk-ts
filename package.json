@@ -76,7 +76,7 @@
     "ai-agent"
   ],
   "author": "Restorino Team <contact@restorino.com>",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "devDependencies": {
     "typescript": "^7.0.2"
   }
