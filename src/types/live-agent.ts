@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
 /**
  * Configuration pour la session de l'Agent Vocal & Chat Storefront.
  */

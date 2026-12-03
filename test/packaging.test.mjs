@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
 /**
  * Packaging contract: every entry point declared in package.json must exist and
  * load. `module` used to point at a file tsc never produced.

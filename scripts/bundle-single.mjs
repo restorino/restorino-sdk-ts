@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
