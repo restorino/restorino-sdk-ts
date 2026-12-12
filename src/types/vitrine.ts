@@ -104,6 +104,12 @@ export interface ProductOption {
   name: string;
   price: number;
   isActive?: boolean;
+  /** Produit auquel l'option est rattachée (suppléments du menu de commande). */
+  productId?: string | null;
+  /** Filtres boissons : `type`, `size`, `alcoholic`. */
+  type?: string;
+  size?: string;
+  alcoholic?: boolean;
 }
 
 /**
@@ -131,8 +137,8 @@ export interface PublicProduct {
   preparationTimeMinutes?: number;
   /** Chaîne sérialisée par le DTO public. */
   allergenInfo?: string;
-  /** Tableau tel que renvoyé par l'entité interne. */
-  allergens?: string[];
+  /** Tableau tel que renvoyé par l'entité interne (l'endpoint de commande renvoie une chaîne). */
+  allergens?: string[] | string;
   supplements?: ProductOption[];
   garnishes?: ProductOption[];
   sizes?: { name: string; price: number }[];
@@ -160,17 +166,35 @@ export interface PublicCategory {
 
 /**
  * Carte / Menu public complet du restaurant (`/orders/menu`).
+ *
+ * Le backend renvoie à la fois `menu` et `categories` (même contenu) ainsi que
+ * les listes plates `supplements`, `garnishes` et `beverages` utilisées par le
+ * tunnel de commande.
  */
 export interface PublicMenuResponse {
   restaurantId: string;
   restaurantName: string;
   currency: string;
   categories: PublicCategory[];
+  /** Alias de `categories` renvoyé par le backend. */
+  menu?: PublicCategory[];
   minimumOrderValue?: number;
   deliveryFee?: number;
   freeDeliveryThreshold?: number;
+  deliveryPerKmFee?: number;
+  deliveryIncludedKm?: number;
+  maxDeliveryDistance?: number;
+  averagePreparationTime?: number;
   paymentMethods?: string[];
   acceptsOrders?: boolean;
+  businessHours?: Array<Record<string, unknown>>;
+  deliveryZones?: Array<Record<string, unknown>>;
+  supplements?: ProductOption[];
+  garnishes?: ProductOption[];
+  beverages?: ProductOption[];
+  packs?: Array<Record<string, unknown>>;
+  locale?: string;
+  publishedLocales?: string[];
 }
 
 /**
@@ -181,7 +205,8 @@ export interface DeliveryZoneCheckResponse {
   restaurantId?: string;
   customerLocation?: { latitude: number; longitude: number; address?: string };
   estimatedDeliveryTime?: number;
-  deliveryFee: number;
+  /** Omis quand `canDeliver` est `false`. */
+  deliveryFee?: number;
   minimumOrderAmount?: number;
 }
 
@@ -237,7 +262,8 @@ export interface PublicReview {
 export interface RestaurantReviewsResponse {
   restaurantId: string;
   totalReviews: number;
-  averageRating: number;
+  /** `null` quand le restaurant n'a encore aucun avis. */
+  averageRating: number | null;
   reviews: PublicReview[];
   totalPages: number;
   currentPage: number;
@@ -248,7 +274,6 @@ export interface RestaurantReviewsResponse {
  */
 export interface DomainResolutionResponse {
   found: boolean;
-  tenantId?: string;
   restaurantName?: string;
   subdomainName?: string;
   customDomain?: string;
@@ -258,33 +283,121 @@ export interface DomainResolutionResponse {
 }
 
 /**
- * Configuration complète de la vitrine (GET /api/vitrine/{tenantId}/config ou /public).
+ * Configuration complète de la vitrine (`VitrineConfigResponse`).
+ *
+ * Renvoyée par `GET /api/vitrine/{tenantId}/public` (public ; `id`/`tenantId`
+ * mis à `null`). Les mutations correspondantes vivent dans le dashboard /
+ * l'API d'administration, hors périmètre de ce SDK public.
  */
 export interface VitrineConfigResponse {
-  id?: string;
-  tenantId?: string;
+  /** `null` sur la route publique. */
+  id?: string | null;
+  /** `null` sur la route publique. */
+  tenantId?: string | null;
   restaurantId?: string;
   restaurantName?: string;
   slogan?: string;
   description?: string;
-  cuisineType?: string;
+  cuisineType?: string | null;
+
   contactEmail?: string;
   contactPhone?: string;
   contactAddress?: string;
   contactCity?: string;
   contactPostalCode?: string;
-  contactLatitude?: number;
-  contactLongitude?: number;
+  contactMapUrl?: string;
+  contactCountry?: string;
+  contactLatitude?: number | null;
+  contactLongitude?: number | null;
+
+  socialFacebook?: string;
+  socialTwitter?: string;
+  socialInstagram?: string;
+  socialLinkedin?: string;
+
   brandingPrimaryColor?: string;
   brandingSecondaryColor?: string;
+  brandingAccentColor?: string;
   brandingLogoUrl?: string;
   brandingCoverImageUrl?: string;
   brandingFaviconUrl?: string;
-  templateId?: string;
+
+  contentWelcomeText?: string;
+  contentAboutText?: string;
+  contentExperienceText?: string;
+  contentMissionText?: string;
+  contentFooterText?: string;
+  contentLegalMentions?: string;
+  contentFaqJson?: string;
+
+  companyLegalName?: string;
+  companySiret?: string;
+  companyVatNumber?: string;
+  companyCapital?: string;
+  companyRcsCity?: string;
+  companyLegalAddress?: string;
+  companyDpoEmail?: string;
+  companyDirectorPublication?: string;
+  companyMediatorName?: string;
+  companyMediatorUrl?: string;
+  /** Blob JSON des politiques légales. */
+  legalPoliciesJson?: string;
+
+  aboutYearsExperience?: number;
+  aboutSatisfiedClients?: number;
+  aboutSpecialtiesCount?: number;
+
+  seoMetaTitle?: string;
+  seoMetaDescription?: string;
+  seoMetaKeywords?: string;
+  seoOgTitle?: string;
+  seoOgDescription?: string;
+  seoOgImageUrl?: string;
+  seoTwitterTitle?: string;
+  seoTwitterDescription?: string;
+  seoTwitterImageUrl?: string;
+  /** Toujours `{}` sur la route publique (calculé ailleurs). */
+  seoStructuredData?: Record<string, unknown>;
+  seoRobots?: string | null;
+  seoRobotsIndex?: boolean | null;
+  seoRobotsFollow?: boolean | null;
+  seoRobotsNoarchive?: boolean | null;
+  seoRobotsMaxSnippet?: number | null;
+  seoRobotsMaxVideoPreview?: number | null;
+  seoRobotsMaxImagePreview?: string | null;
+  seoRobotsUnavailableAfter?: string | null;
+
   subdomainName?: string;
   subdomainCustomDomain?: string;
+  subdomainIsActive?: boolean;
+  subdomainRedirects?: Record<string, unknown>;
+  subdomainAnalytics?: Record<string, unknown>;
+
   settingsIsPublished?: boolean;
-  [key: string]: any;
+  settingsShowPrices?: boolean;
+  settingsAllowOnlineOrders?: boolean;
+  settingsAllowReservations?: boolean;
+  settingsAllowLogin?: boolean;
+  settingsCurrency?: string;
+  settingsLanguage?: string;
+  settingsDeliveryFee?: number | null;
+  settingsMinOrderAmount?: number | null;
+  settingsTaxRate?: number | null;
+  settingsShowFaq?: boolean;
+
+  voiceAgentEnabled?: boolean;
+
+  /** `template-1` … `template-6`. */
+  templateId?: string;
+  templateAppliedAt?: string;
+
+  /** Le français est toujours implicite (`['fr', …]`). */
+  publishedLocales?: string[];
+  /** Libellés de chrome storefront (clés pointées : `nav.home`, …). */
+  uiLabels?: Record<string, string>;
+
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 

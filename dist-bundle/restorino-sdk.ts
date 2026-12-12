@@ -1,19 +1,162 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
-// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
 /**
  * Restorino TypeScript SDK - Standalone Single-File Bundle
  * Idéal pour Lovable.dev, v0, Bolt, Next.js, Vite & React.
  * 
  * Contient l'intégralité des types, modules et le RestorinoClient unifié.
  * 
- * @version 1.0.0
- * @license MIT
+ * @version 1.3.0
+ * @license UNLICENSED
  */
+
+// ==========================================
+// SOURCE: types/auth.ts
+// ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+/**
+ * Requête de connexion client.
+ */
+export interface CustomerLoginRequest {
+  email: string;
+  password: string;
+  /** Requis par le backend ; à défaut la valeur de `config.restaurantId` est utilisée. */
+  restaurantId?: string;
+  captchaToken?: string;
+}
+
+/**
+ * Requête d'inscription d'un nouveau compte client.
+ *
+ * `firstName`, `lastName` et `phone` sont `@NotBlank` côté backend : les
+ * marquer optionnels ne faisait que déplacer l'erreur du compilateur vers un
+ * HTTP 400 à l'exécution.
+ */
+export interface CustomerRegisterRequest {
+  email: string;
+  /** Minimum 8 caractères (contrainte backend). */
+  password: string;
+  /** 2 à 100 caractères. */
+  firstName: string;
+  /** 2 à 100 caractères. */
+  lastName: string;
+  /** Format `^[+0-9][0-9 .\-()]{5,19}$`. */
+  phone: string;
+  restaurantId?: string;
+  referralCode?: string;
+  captchaToken?: string;
+}
+
+/**
+ * Requête d'authentification client via Google Sign-In.
+ */
+export interface CustomerGoogleAuthRequest {
+  googleToken: string;
+  restaurantId?: string;
+}
+
+/**
+ * Informations de fidélité synthétiques retournées lors de la connexion.
+ */
+export interface CustomerLoyaltySummary {
+  totalPoints: number;
+  availablePoints: number;
+  /** `BRONZE | SILVER | GOLD | PLATINUM` (sérialisé en chaîne par le backend). */
+  tier: string;
+  totalVisits?: number;
+}
+
+/**
+ * DTO du profil client.
+ */
+export interface CustomerDto {
+  id: string;
+  restaurantId: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+  /**
+   * Le DTO Java utilise un `boolean isActive` : Jackson sérialise la clé
+   * `active` (le préfixe `is` est retiré). Typer `isActive` rendait la valeur
+   * toujours `undefined` à l'exécution.
+   */
+  active: boolean;
+  emailVerified: boolean;
+  lastLoginAt?: string;
+  avatar?: string;
+  createdAt: string;
+}
+
+/**
+ * Réponse d'authentification client (Login / Register / Google).
+ *
+ * En mode cookies (défaut), le backend place les jetons dans des cookies
+ * HttpOnly et renvoie `token`/`refreshToken` à `null` — ces champs sont donc
+ * optionnels. Ne jamais supposer leur présence pour décider si la session est
+ * ouverte : la source de vérité est le cookie, et `getMe()` pour le profil.
+ */
+export interface CustomerAuthResponse {
+  customer: CustomerDto;
+  token?: string | null;
+  refreshToken?: string | null;
+  expiresAt?: string;
+  loyalty?: CustomerLoyaltySummary;
+}
+
+/**
+ * Réponse de rafraîchissement de token.
+ *
+ * Le backend répond `{ success: true, message }` et renouvelle via le cookie
+ * `customer_refresh_token` : aucun token n'est renvoyé dans le corps.
+ */
+export interface CustomerRefreshTokenResponse {
+  success?: boolean;
+  message?: string;
+  token?: string;
+  refreshToken?: string;
+}
+
+/**
+ * Requête de modification de mot de passe.
+ */
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  /** Minimum 8 caractères (contrainte backend). */
+  newPassword: string;
+  /** Doit être identique à `newPassword` (`@NotBlank` côté backend). */
+  confirmPassword: string;
+}
+
+/**
+ * Requête de demande de réinitialisation de mot de passe.
+ */
+export interface PasswordResetRequest {
+  email: string;
+  restaurantId: string;
+}
+
+/**
+ * Requête de confirmation de réinitialisation de mot de passe.
+ *
+ * Le champ s'appelle `resetCode` côté backend (et doit contenir 6 chiffres) :
+ * l'ancien `code` provoquait un HTTP 400 systématique.
+ */
+export interface PasswordResetConfirmRequest {
+  email: string;
+  /** Code OTP à 6 chiffres. */
+  resetCode: string;
+  /** Minimum 8 caractères (contrainte backend). */
+  newPassword: string;
+  restaurantId?: string;
+}
 
 // ==========================================
 // SOURCE: types/common.ts
 // ==========================================
 
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
 /**
  * Options de configuration du client Restorino.
  */
@@ -186,18 +329,6 @@ export interface Page<T> {
 }
 
 /**
- * Erreur API standard renvoyée par le backend Restorino.
- */
-export interface ApiError {
-  status: number;
-  error: string;
-  message: string;
-  field?: string;
-  path?: string;
-  timestamp?: string;
-}
-
-/**
  * Réponse générique avec message.
  */
 export interface MessageResponse {
@@ -206,145 +337,11 @@ export interface MessageResponse {
 }
 
 // ==========================================
-// SOURCE: types/auth.ts
-// ==========================================
-
-/**
- * Requête de connexion client.
- */
-export interface CustomerLoginRequest {
-  email: string;
-  password: string;
-  /** Requis par le backend ; à défaut la valeur de `config.restaurantId` est utilisée. */
-  restaurantId?: string;
-  captchaToken?: string;
-}
-
-/**
- * Requête d'inscription d'un nouveau compte client.
- *
- * `firstName`, `lastName` et `phone` sont `@NotBlank` côté backend : les
- * marquer optionnels ne faisait que déplacer l'erreur du compilateur vers un
- * HTTP 400 à l'exécution.
- */
-export interface CustomerRegisterRequest {
-  email: string;
-  /** Minimum 8 caractères (contrainte backend). */
-  password: string;
-  /** 2 à 100 caractères. */
-  firstName: string;
-  /** 2 à 100 caractères. */
-  lastName: string;
-  /** Format `^[+0-9][0-9 .\-()]{5,19}$`. */
-  phone: string;
-  restaurantId?: string;
-  referralCode?: string;
-  captchaToken?: string;
-}
-
-/**
- * Requête d'authentification client via Google Sign-In.
- */
-export interface CustomerGoogleAuthRequest {
-  googleToken: string;
-  restaurantId?: string;
-}
-
-/**
- * Informations de fidélité synthétiques retournées lors de la connexion.
- */
-export interface CustomerLoyaltySummary {
-  totalPoints: number;
-  availablePoints: number;
-  /** `BRONZE | SILVER | GOLD | PLATINUM` (sérialisé en chaîne par le backend). */
-  tier: string;
-  totalVisits?: number;
-}
-
-/**
- * DTO du profil client.
- */
-export interface CustomerDto {
-  id: string;
-  restaurantId: string;
-  email: string;
-  firstName?: string;
-  lastName?: string;
-  phone?: string;
-  isActive: boolean;
-  emailVerified: boolean;
-  lastLoginAt?: string;
-  avatar?: string;
-  createdAt: string;
-}
-
-/**
- * Réponse d'authentification client (Login / Register / Google).
- *
- * En mode cookies (défaut), le backend place les jetons dans des cookies
- * HttpOnly et renvoie `token`/`refreshToken` à `null` — ces champs sont donc
- * optionnels. Ne jamais supposer leur présence pour décider si la session est
- * ouverte : la source de vérité est le cookie, et `getMe()` pour le profil.
- */
-export interface CustomerAuthResponse {
-  customer: CustomerDto;
-  token?: string | null;
-  refreshToken?: string | null;
-  expiresAt?: string;
-  loyalty?: CustomerLoyaltySummary;
-}
-
-/**
- * Réponse de rafraîchissement de token.
- *
- * Le backend répond `{ success: true, message }` et renouvelle via le cookie
- * `customer_refresh_token` : aucun token n'est renvoyé dans le corps.
- */
-export interface CustomerRefreshTokenResponse {
-  success?: boolean;
-  message?: string;
-  token?: string;
-  refreshToken?: string;
-  expiresIn?: number;
-}
-
-/**
- * Requête de modification de mot de passe.
- */
-export interface ChangePasswordRequest {
-  currentPassword: string;
-  /** Minimum 8 caractères (contrainte backend). */
-  newPassword: string;
-  /** Doit être identique à `newPassword` (`@NotBlank` côté backend). */
-  confirmPassword: string;
-}
-
-/**
- * Requête de demande de réinitialisation de mot de passe.
- */
-export interface PasswordResetRequest {
-  email: string;
-  restaurantId: string;
-}
-
-/**
- * Requête de confirmation de réinitialisation de mot de passe.
- *
- * Le champ s'appelle `resetCode` côté backend (et doit contenir 6 chiffres) :
- * l'ancien `code` provoquait un HTTP 400 systématique.
- */
-export interface PasswordResetConfirmRequest {
-  email: string;
-  /** Code OTP à 6 chiffres. */
-  resetCode: string;
-  /** Minimum 8 caractères (contrainte backend). */
-  newPassword: string;
-  restaurantId?: string;
-}
-
-// ==========================================
 // SOURCE: types/customer.ts
 // ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
 
 /**
  * Article d'une commande telle que renvoyée par l'espace client.
@@ -374,7 +371,7 @@ export interface CustomerOrder {
   customerAddress?: string;
   status: OrderStatus;
   orderType: string;
-  paymentMethod: string;
+  paymentMethod: string | null;
   paymentStatus: string;
   total: number;
   subtotal: number;
@@ -462,9 +459,6 @@ export interface ReferralTrackingItem {
  */
 export interface ReferralDashboardResponse {
   referrals: ReferralTrackingItem[];
-  totalReferrals?: number;
-  completedReferrals?: number;
-  pendingReferrals?: number;
   completedCount?: number;
   pendingCount?: number;
 }
@@ -523,9 +517,258 @@ export interface PromoValidationResponse {
 }
 
 // ==========================================
+// SOURCE: types/delivery.ts
+// ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+/**
+ * Statuts de livraison (`DeliveryStatus` backend).
+ * `ACCEPTED`/`OUT_FOR_DELIVERY` n'existent pas côté serveur.
+ */
+export type DeliveryStatus =
+  | 'PENDING'
+  | 'ASSIGNED'
+  | 'PICKED_UP'
+  | 'IN_TRANSIT'
+  | 'DELIVERED'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export interface TrackingProgressStep {
+  key: string;
+  label: string;
+  completed: boolean;
+  current: boolean;
+  timestamp?: string;
+}
+
+/**
+ * Suivi public de livraison (`PublicTrackingResponse`).
+ *
+ * ⚠️ Les coordonnées livreur sont aplaties (`driverLatitude` /
+ * `driverLongitude`) et ne sont présentes qu'en `PICKED_UP` / `IN_TRANSIT`.
+ */
+export interface PublicTrackingResponse {
+  trackingNumber: string;
+  orderNumber: string;
+  deliveryStatus: DeliveryStatus;
+  statusDisplayName?: string;
+  statusDescription?: string;
+  orderPlacedTime?: string;
+  estimatedDeliveryTime?: string;
+  actualDeliveryTime?: string;
+  deliveryAddress?: string;
+  driverName?: string;
+  driverLatitude?: number;
+  driverLongitude?: number;
+  restaurantName: string;
+  restaurantPhone?: string;
+  restaurantAddress?: string;
+  restaurantLatitude?: number;
+  restaurantLongitude?: number;
+  totalAmount?: number;
+  currency?: string;
+  progressSteps?: TrackingProgressStep[];
+}
+
+// ==========================================
+// SOURCE: types/live-agent.ts
+// ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+/**
+ * Configuration pour la session de l'Agent Vocal & Chat Storefront.
+ */
+export interface LiveAgentSessionConfig {
+  /**
+   * Slug sous-domaine ou identifiant du restaurant (ex: 'bella-vita').
+   */
+  restaurantSlug: string;
+
+  /**
+   * URL de base WebSocket optionnelle (ex: 'wss://api.restorino.com' ou 'ws://localhost:8080').
+   * Si non fourni, déduit automatiquement à partir du baseUrl du client.
+   */
+  wsUrl?: string;
+
+  /**
+   * Jeton de session déjà obtenu (`POST /api/public/live-agent/{slug}/session`).
+   * S'il est omis, le SDK le demande automatiquement avant d'ouvrir le socket.
+   */
+  grant?: string;
+
+  /**
+   * Callback déclenché lors de la réception d'un événement textuel ou transcript.
+   * Le backend émet parfois `agent` : le SDK normalise en `assistant`.
+   */
+  onTranscript?: (role: 'user' | 'assistant', text: string) => void;
+
+  /**
+   * Callback déclenché à la réception du cadre `AUDIO_META`
+   * (fréquence d'échantillonnage réelle du flux, 24 kHz par défaut).
+   */
+  onAudioMeta?: (meta: LiveAgentAudioMeta) => void;
+
+  /**
+   * Callback déclenché lors de la réception d'un chunk audio brut.
+   * La fréquence réelle est fournie par `onAudioMeta` : ne pas la supposer.
+   */
+  onAudio?: (audioChunk: Uint8Array) => void;
+
+  /**
+   * Callback déclenché lorsque l'agent vocal propose une action storefront
+   * (ajout au panier, réservation). L'action reste **en attente** jusqu'à
+   * `session.confirmAction(actionId)`.
+   */
+  onClientAction?: (action: LiveAgentClientAction) => void;
+
+  /**
+   * Callback déclenché lors du changement d'état de l'agent.
+   */
+  onStatusChange?: (status: LiveAgentStatus) => void;
+
+  /**
+   * Callback déclenché si la parole de l'agent est interrompue par l'utilisateur.
+   */
+  onInterrupted?: () => void;
+
+  /**
+   * Callback déclenché lorsque le serveur termine la session (code 4001).
+   * Le SDK ne doit pas se reconnecter automatiquement.
+   */
+  onSessionEnded?: (reason?: string) => void;
+
+  /**
+   * Callback déclenché lorsque le serveur annonce `TTS_UNAVAILABLE` : la voix
+   * neuronale est indisponible, la réponse arrive en texte seul.
+   */
+  onTtsUnavailable?: (error: Error) => void;
+
+  /**
+   * Callback d'erreur.
+   */
+  onError?: (error: Error) => void;
+
+  /**
+   * Callback de déconnexion, avec le code et la raison de fermeture.
+   */
+  onClose?: (info: LiveAgentCloseInfo) => void;
+}
+
+/**
+ * Informations de fermeture du socket (`CloseEvent` sérialisable).
+ */
+export interface LiveAgentCloseInfo {
+  /** Code de fermeture WebSocket (1000, 1008, 1013, 4001…). */
+  code: number;
+  reason?: string;
+}
+
+/**
+ * Métadonnées du flux audio descendant.
+ */
+export interface LiveAgentAudioMeta {
+  encoding?: string;
+  sampleRate: number;
+  channels?: number;
+}
+
+/**
+ * Statuts possibles de l'agent vocal en temps réel.
+ *
+ * Le backend émet `{"type":"STATUS","message":"READY"|"LISTENING"|"THINKING"}` :
+ * `READY` fait donc partie du contrat. `UPSTREAM_DISCONNECTED` a été retiré,
+ * il n'est émis par aucune branche du serveur.
+ */
+export type LiveAgentStatus =
+  | 'CONNECTING'
+  | 'CONNECTED'
+  | 'READY'
+  | 'LISTENING'
+  | 'THINKING'
+  | 'SPEAKING'
+  | 'INTERRUPTED'
+  | 'DISCONNECTED'
+  | 'ERROR';
+
+/**
+ * Action émise par l'agent vocal à destination de la vitrine.
+ *
+ * Le backend envoie `{"type":"ACTION_CART_ADD","payload":{…}}` : `action`
+ * reprend le vocabulaire serveur (`ACTION_*`) pour ne rien perdre. Les cadres
+ * historiques portant un `action` de premier niveau conservent `ADD_TO_CART`,
+ * `NAVIGATE` et `SELECT_ITEM`.
+ */
+export interface LiveAgentClientAction {
+  action: LiveAgentClientActionType;
+  /**
+   * Corps de l'action. Pour `ACTION_RESERVATION_PENDING` / `ACTION_ORDER_PENDING`
+   * il contient `actionId` et `action` (nom de l'outil serveur).
+   */
+  payload: Record<string, any>;
+  /** Identifiant à renvoyer via `confirmAction()` pour appliquer l'action. */
+  actionId?: string;
+}
+
+/**
+ * Vocabulaire des actions : types `ACTION_*` émis par le backend, plus les
+ * alias historiques (`ADD_TO_CART`, `NAVIGATE`, `SELECT_ITEM`).
+ */
+export type LiveAgentClientActionType =
+  | 'ADD_TO_CART'
+  | 'NAVIGATE'
+  | 'SELECT_ITEM'
+  | 'ACTION_CART_ADD'
+  | 'ACTION_RESERVATION_PENDING'
+  | 'ACTION_RESERVATION_CREATED'
+  | 'ACTION_ORDER_PENDING'
+  | 'ACTION_ORDER_PLACED'
+  | 'ACTION_ORDER_TRACKING'
+  | 'ACTION_AVAILABILITY_CONFIRMED'
+  | 'ACTION_AVAILABILITY_UNAVAILABLE'
+  | 'ACTION_NAVIGATE_CATEGORY'
+  | 'ACTION_DISH_RECOMMENDATION'
+  | string;
+
+/**
+ * Noms d'événements supportés par la session de l'agent vocal en temps réel.
+ */
+export type LiveAgentEvent =
+  | 'transcript'
+  | 'audio'
+  | 'audioMeta'
+  | 'action'
+  | 'status'
+  | 'interrupted'
+  | 'sessionEnded'
+  | 'ttsUnavailable'
+  | 'error'
+  | 'close';
+
+/**
+ * Signature des écouteurs selon le type d'événement.
+ */
+export type LiveAgentEventListener<E extends LiveAgentEvent> =
+  E extends 'transcript' ? (role: 'user' | 'assistant', text: string) => void :
+  E extends 'audio' ? (audioChunk: Uint8Array) => void :
+  E extends 'audioMeta' ? (meta: LiveAgentAudioMeta) => void :
+  E extends 'action' ? (action: LiveAgentClientAction) => void :
+  E extends 'status' ? (status: LiveAgentStatus) => void :
+  E extends 'interrupted' ? () => void :
+  E extends 'sessionEnded' ? (reason?: string) => void :
+  E extends 'ttsUnavailable' ? (error: Error) => void :
+  E extends 'error' ? (error: Error) => void :
+  E extends 'close' ? (info: LiveAgentCloseInfo) => void :
+  never;
+
+// ==========================================
 // SOURCE: types/loyalty.ts
 // ==========================================
 
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
 /**
  * Paliers de fidélité disponibles.
  */
@@ -536,23 +779,20 @@ export type LoyaltyTier = 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
  *
  * Le backend renvoie une `Map` : `customerId`, `restaurantId`,
  * `nextTierPointsNeeded` et `tierProgressPercentage` n'y figurent pas.
+ * Un client sans historique n'a ni `id` ni `lifetimePoints`.
  */
 export interface CustomerLoyalty {
-  id: string;
-  customerId?: string;
-  restaurantId?: string;
+  id?: string;
   totalPoints: number;
   availablePoints: number;
-  lifetimePoints: number;
-  /** Sérialisé en chaîne libre : `BRONZE | SILVER | GOLD | PLATINUM`. */
-  tier: LoyaltyTier | string;
+  lifetimePoints?: number;
+  /** Sérialisé en chaîne : `BRONZE | SILVER | GOLD | PLATINUM`. */
+  tier: LoyaltyTier;
   totalVisits?: number;
   totalSpent?: number;
   currency?: string;
   lastVisit?: string;
   tierConfig?: Record<string, unknown>;
-  nextTierPointsNeeded?: number;
-  tierProgressPercentage?: number;
 }
 
 /**
@@ -573,9 +813,8 @@ export interface LoyaltyReward {
   rewardType: RewardType;
   discountAmount?: number;
   discountPercentage?: number;
-  freeProductId?: string;
   minOrderAmount?: number;
-  requiredTier?: LoyaltyTier | string;
+  requiredTier?: LoyaltyTier;
   maxRedemptionsPerCustomer?: number;
   totalAvailable?: number;
   totalRedeemed?: number;
@@ -595,7 +834,7 @@ export interface LoyaltyReward {
 export interface RedemptionResult {
   rewardId: string;
   rewardName: string;
-  rewardType: RewardType | string;
+  rewardType: RewardType;
   discountAmount?: number;
   discountPercentage?: number;
   freeProductId?: string;
@@ -631,16 +870,13 @@ export interface GoogleReviewStatusResponse {
 
 /**
  * Requête pour réclamer des points suite à un avis Google.
+ * Le backend exige `reviewerName` non vide et `rating` entre 1 et 5.
  */
 export interface GoogleReviewClaimRequest {
   reviewerName: string;
   rating: number; // 1 à 5
   reviewComment?: string;
   proofImageUrl?: string;
-  // Compatibilité alias
-  googleReviewerName?: string;
-  starRating?: number;
-  commentSnippet?: string;
 }
 
 /**
@@ -668,9 +904,423 @@ export interface UploadReviewProofResponse {
 }
 
 // ==========================================
+// SOURCE: types/orders.ts
+// ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+/**
+ * Type de commande envoyé à l'API.
+ * Le backend valide `^(delivery|takeout|dine-in)$` : les anciennes valeurs
+ * `TAKEAWAY` / `DINE_IN` étaient rejetées par un HTTP 400.
+ */
+export type DeliveryMethod = 'delivery' | 'takeout' | 'dine-in';
+
+/**
+ * Type de commande tel que sérialisé dans les réponses (`DELIVERY|TAKEOUT|DINE_IN`).
+ */
+export type OrderType = 'DELIVERY' | 'TAKEOUT' | 'DINE_IN';
+
+/**
+ * Moyens de paiement acceptés (`^(card|cash|paypal|mobile)$`).
+ * `stripe` n'est pas une valeur valide : le backend répond 400.
+ */
+export type PaymentMethod = 'card' | 'cash' | 'paypal' | 'mobile';
+
+/**
+ * Coordonnées de livraison du client (`CustomerLocation` backend).
+ */
+export interface CustomerLocation {
+  /** Obligatoire dès que `customerLocation` est fourni. */
+  latitude: number;
+  longitude: number;
+  /** Alternative aux coordonnées : une adresse non vide suffit pour livrer. */
+  address?: string;
+  city?: string;
+  postalCode?: string;
+}
+
+export interface OrderItemSupplement {
+  supplementId: string;
+  supplementName: string;
+  price: number;
+  quantity: number;
+}
+
+export interface OrderItemGarnish {
+  garnishId: string;
+  garnishName: string;
+  price: number;
+}
+
+/**
+ * Article sélectionné dans le panier (`VitrineOrderItemRequest`).
+ *
+ * `totalPrice` est `@NotNull` côté backend : sans lui toute commande est
+ * rejetée. Les prix restent revalidés côté serveur (`validateOrderTotals`).
+ */
+export interface OrderItemRequest {
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  /** `unitPrice * quantity` + suppléments + garniture. */
+  totalPrice: number;
+  categoryId?: string;
+  categoryName?: string;
+  specialInstructions?: string;
+  supplements?: OrderItemSupplement[];
+  garnish?: OrderItemGarnish;
+}
+
+/**
+ * Requête complète de passage de commande publique (`VitrineOrderRequest`).
+ */
+export interface VitrineOrderRequest {
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  deliveryMethod: DeliveryMethod;
+  paymentMethod: PaymentMethod;
+  items: OrderItemRequest[];
+  /** Requis pour `delivery` sans coordonnées GPS utilisables. */
+  customerLocation?: CustomerLocation;
+  deliveryAddress?: string;
+  deliveryInstructions?: string;
+  preferredDeliveryTime?: string;
+  tableNumber?: string;
+  tableToken?: string;
+  promoCode?: string;
+  pointsToRedeem?: number;
+  orderNotes?: string;
+  marketingConsent?: boolean;
+  /**
+   * Acceptation des CGV : **obligatoire et doit valoir `true`**.
+   * Sans ce champ le backend répond 400 `TERMS_NOT_ACCEPTED`.
+   */
+  termsAccepted: true;
+  /** Langue du parcours (`fr` par défaut). */
+  locale?: 'fr' | 'en' | 'ar';
+  subtotal?: number;
+  tax?: number;
+  deliveryFee?: number;
+  discount?: number;
+  total?: number;
+  recoveryToken?: string;
+  /** Champ anti-spam : doit rester vide. */
+  website?: string;
+  formTimestamp?: number;
+  /** Transmis en en-tête `Idempotency-Key`, jamais dans le corps. */
+  idempotencyKey?: string;
+}
+
+/**
+ * Détail d'un article dans la réponse de commande.
+ */
+export interface OrderItemResponse {
+  id: string;
+  productId?: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  specialInstructions?: string;
+}
+
+/**
+ * Statuts d'une commande (`OrderStatus` backend).
+ */
+export type OrderStatus =
+  | 'PENDING'
+  | 'CONFIRMED'
+  | 'PREPARING'
+  | 'READY'
+  | 'OUT_FOR_DELIVERY'
+  | 'DELIVERED'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'REFUSED'
+  | 'REFUNDED'
+  | 'PENDING_VERIFICATION';
+
+/**
+ * Réponse retournée après création ou lecture d'une commande (`OrderResponse`).
+ *
+ * Les montants sont `subtotal`, `tax`, `deliveryFee`, `total` : le backend
+ * n'expose ni `totalAmount` ni `subtotalAmount`.
+ */
+export interface OrderResponse {
+  id: string;
+  restaurantId: string;
+  orderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  customerAddress?: string;
+  tableNumber?: string;
+  items: OrderItemResponse[];
+  subtotal: number;
+  tax: number;
+  deliveryFee: number;
+  total: number;
+  currency: string;
+  status: OrderStatus;
+  /** `null` quand le moyen de paiement n'est pas encore connu du serveur. */
+  paymentMethod: string | null;
+  paymentStatus: string;
+  orderType: OrderType;
+  /** Remise appliquée (code promo, fidélité). */
+  discountAmount?: number;
+  /** Pourboire ajouté à la commande. */
+  tipAmount?: number;
+  /** Locale utilisée pour la commande. */
+  locale?: string;
+  deliveryAddress?: string;
+  deliveryInstructions?: string;
+  cancellationReason?: string;
+  trackingUrl?: string;
+  estimatedTime?: number;
+  estimatedDeliveryTime?: string;
+  actualDeliveryTime?: string;
+  source?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/**
+ * Options de suivi d'une commande.
+ *
+ * Le backend identifie le client par le cookie `customer_token` : les anciens
+ * paramètres `customerEmail`/`customerPhone` n'étaient jamais lus.
+ */
+export interface TrackOrderOptions {
+  restaurantId?: string;
+}
+
+/**
+ * Options d'annulation d'une commande publique.
+ * Authentification par cookie client, comme le suivi.
+ */
+export interface CancelOrderOptions {
+  restaurantId?: string;
+  reason?: string;
+}
+
+/**
+ * Paramètres d'accès sécurisé pour le suivi d'une réservation de table.
+ */
+export interface ReservationTrackingVerification {
+  customerEmail: string;
+  customerPhone: string;
+}
+
+/**
+ * Panier en cours de saisie, mis de côté pour reprise ultérieure
+ * (`POST /api/public/restaurants/{id}/orders/cart/stage`).
+ */
+export interface StageCartRequest {
+  /** Lignes du panier telles que le storefront les sérialise. */
+  items: Array<Record<string, unknown>>;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  deliveryMethod?: string;
+  deliveryAddress?: string;
+  subtotal?: number;
+  currency?: string;
+  /** Token de reprise existant : met à jour le panier au lieu d'en créer un. */
+  recoveryToken?: string;
+}
+
+/**
+ * Panier restauré / mis de côté (`StagedCartResponse`).
+ * `recoveryToken` est la seule clé permettant de le restaurer.
+ */
+export interface StagedCartResponse {
+  recoveryToken: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  deliveryMethod?: string;
+  deliveryAddress?: string;
+  items: Array<Record<string, unknown>>;
+  subtotal?: number;
+  currency?: string;
+  expiresAt?: string;
+  status?: string;
+}
+
+/**
+ * Paramètres pour l'annulation d'une réservation de table.
+ */
+export interface CancelReservationRequest {
+  customerEmail: string;
+  customerPhone: string;
+  reason?: string;
+}
+
+/**
+ * Suivi en temps réel de commande (`TrackOrderResponse`).
+ */
+export interface OrderTrackingResponse {
+  orderId: string;
+  orderNumber: string;
+  status: OrderStatus;
+  statusDescription?: string;
+  orderTime?: string;
+  estimatedDeliveryTime?: string;
+  actualDeliveryTime?: string;
+  totalAmount?: number;
+  deliveryMethod?: string;
+  deliveryAddress?: string;
+  paymentStatus?: string;
+  paymentMethod?: string | null;
+  canBeCancelled?: boolean;
+  restaurant?: { name: string; phone?: string; address?: string };
+  progress?: Array<{ step: string; description?: string; timestamp?: string; completed?: boolean }>;
+  deliveryTracking?: {
+    trackingNumber?: string;
+    driverName?: string;
+    driverPhone?: string;
+    currentLatitude?: number;
+    currentLongitude?: number;
+    etaMinutes?: number;
+  };
+  contactInfo?: { restaurantPhone?: string; supportEmail?: string; supportPhone?: string };
+}
+
+/**
+ * Requête d'estimation de livraison (`EstimateDeliveryRequest`).
+ */
+export interface EstimateDeliveryRequest {
+  latitude: number;
+  longitude: number;
+  /** 10 à 500 caractères, `@NotBlank` côté backend. */
+  address: string;
+  /** Format `HH:mm`. */
+  preferredTime?: string;
+  orderValue?: number;
+}
+
+/**
+ * Estimation de livraison (`EstimateDeliveryResponse`).
+ */
+export interface DeliveryEstimateResponse {
+  estimatedDeliveryMinutes: number;
+  estimatedDeliveryTime?: string;
+  distanceKm?: number;
+  deliveryFee: number;
+  withinDeliveryZone: boolean;
+  minimumOrderValue?: number;
+  freeDeliveryApplies?: boolean;
+  nextAvailableSlot?: string;
+  additionalInfo?: string;
+}
+
+/**
+ * Requête de création d'une réservation de table (`CreateReservationRequest`).
+ */
+export interface CreateReservationRequest {
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  /** 1 à 50 convives. */
+  numberOfGuests: number;
+  /** Date-heure ISO 8601 dans le futur, ex. `2026-12-24T20:30:00`. */
+  reservationDate: string;
+  specialRequests?: string;
+  tableId?: string;
+  tableNumber?: string;
+  customerLatitude?: number;
+  customerLongitude?: number;
+  customerGpsAccuracyMeters?: number;
+  /** Champ anti-spam : doit rester vide. */
+  website?: string;
+  formTimestamp?: number;
+}
+
+export type ReservationStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW';
+
+/**
+ * Réponse de réservation (`ReservationResponse`).
+ */
+export interface ReservationResponse {
+  id: string;
+  reservationNumber: string;
+  restaurantId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  numberOfGuests: number;
+  reservationDate: string;
+  status: ReservationStatus;
+  specialRequests?: string;
+  tableId?: string;
+  tableNumber?: string;
+  confirmedAt?: string;
+  cancelledAt?: string;
+  cancellationReason?: string;
+  notes?: string;
+  customerLatitude?: number;
+  customerLongitude?: number;
+  customerDistanceMeters?: number;
+  customerGpsAccuracyMeters?: number;
+  gpsVerifiedAt?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/**
+ * Paramètres publics d'un restaurant (taxe, couleurs, devise).
+ */
+export interface PublicRestaurantSettingsResponse {
+  id: string;
+  name: string;
+  taxRate: number;
+  primaryColor?: string;
+  secondaryColor?: string;
+  logoUrl?: string;
+  currency: string;
+  acceptingOrders: boolean;
+  /** Rayon maximal autorisé pour une commande sur place (mètres). */
+  maxDineInDistanceMeters?: number;
+}
+
+// ==========================================
+// SOURCE: types/tables.ts
+// ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+/**
+ * Statut d'une table (`RestaurantTable.TableStatus`).
+ */
+export type TableStatus = 'AVAILABLE' | 'OCCUPIED' | 'RESERVED' | 'CLEANING' | 'BLOCKED' | 'MERGED';
+
+/**
+ * Informations publiques d'une table pour le scan QR Code (Dine-in).
+ */
+export interface PublicTableResponse {
+  id: string;
+  restaurantId: string;
+  /** Entier côté backend (et non chaîne). */
+  tableNumber: number;
+  name?: string;
+  capacity: number;
+  status: TableStatus;
+  shape?: string;
+  floorId?: string;
+  isActive: boolean;
+  /** Jeton à transmettre lors d'une commande dine-in. */
+  tableSessionToken?: string;
+}
+
+// ==========================================
 // SOURCE: types/vitrine.ts
 // ==========================================
 
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
 /**
  * Informations publiques de vitrine d'un restaurant (`PublicVitrineResponse`).
  *
@@ -775,6 +1425,12 @@ export interface ProductOption {
   name: string;
   price: number;
   isActive?: boolean;
+  /** Produit auquel l'option est rattachée (suppléments du menu de commande). */
+  productId?: string | null;
+  /** Filtres boissons : `type`, `size`, `alcoholic`. */
+  type?: string;
+  size?: string;
+  alcoholic?: boolean;
 }
 
 /**
@@ -802,8 +1458,8 @@ export interface PublicProduct {
   preparationTimeMinutes?: number;
   /** Chaîne sérialisée par le DTO public. */
   allergenInfo?: string;
-  /** Tableau tel que renvoyé par l'entité interne. */
-  allergens?: string[];
+  /** Tableau tel que renvoyé par l'entité interne (l'endpoint de commande renvoie une chaîne). */
+  allergens?: string[] | string;
   supplements?: ProductOption[];
   garnishes?: ProductOption[];
   sizes?: { name: string; price: number }[];
@@ -831,17 +1487,35 @@ export interface PublicCategory {
 
 /**
  * Carte / Menu public complet du restaurant (`/orders/menu`).
+ *
+ * Le backend renvoie à la fois `menu` et `categories` (même contenu) ainsi que
+ * les listes plates `supplements`, `garnishes` et `beverages` utilisées par le
+ * tunnel de commande.
  */
 export interface PublicMenuResponse {
   restaurantId: string;
   restaurantName: string;
   currency: string;
   categories: PublicCategory[];
+  /** Alias de `categories` renvoyé par le backend. */
+  menu?: PublicCategory[];
   minimumOrderValue?: number;
   deliveryFee?: number;
   freeDeliveryThreshold?: number;
+  deliveryPerKmFee?: number;
+  deliveryIncludedKm?: number;
+  maxDeliveryDistance?: number;
+  averagePreparationTime?: number;
   paymentMethods?: string[];
   acceptsOrders?: boolean;
+  businessHours?: Array<Record<string, unknown>>;
+  deliveryZones?: Array<Record<string, unknown>>;
+  supplements?: ProductOption[];
+  garnishes?: ProductOption[];
+  beverages?: ProductOption[];
+  packs?: Array<Record<string, unknown>>;
+  locale?: string;
+  publishedLocales?: string[];
 }
 
 /**
@@ -852,7 +1526,8 @@ export interface DeliveryZoneCheckResponse {
   restaurantId?: string;
   customerLocation?: { latitude: number; longitude: number; address?: string };
   estimatedDeliveryTime?: number;
-  deliveryFee: number;
+  /** Omis quand `canDeliver` est `false`. */
+  deliveryFee?: number;
   minimumOrderAmount?: number;
 }
 
@@ -908,7 +1583,8 @@ export interface PublicReview {
 export interface RestaurantReviewsResponse {
   restaurantId: string;
   totalReviews: number;
-  averageRating: number;
+  /** `null` quand le restaurant n'a encore aucun avis. */
+  averageRating: number | null;
   reviews: PublicReview[];
   totalPages: number;
   currentPage: number;
@@ -919,7 +1595,6 @@ export interface RestaurantReviewsResponse {
  */
 export interface DomainResolutionResponse {
   found: boolean;
-  tenantId?: string;
   restaurantName?: string;
   subdomainName?: string;
   customDomain?: string;
@@ -929,617 +1604,129 @@ export interface DomainResolutionResponse {
 }
 
 /**
- * Configuration complète de la vitrine (GET /api/vitrine/{tenantId}/config ou /public).
+ * Configuration complète de la vitrine (`VitrineConfigResponse`).
+ *
+ * Renvoyée par `GET /api/vitrine/{tenantId}/public` (public ; `id`/`tenantId`
+ * mis à `null`). Les mutations correspondantes vivent dans le dashboard /
+ * l'API d'administration, hors périmètre de ce SDK public.
  */
 export interface VitrineConfigResponse {
-  id?: string;
-  tenantId?: string;
+  /** `null` sur la route publique. */
+  id?: string | null;
+  /** `null` sur la route publique. */
+  tenantId?: string | null;
   restaurantId?: string;
   restaurantName?: string;
   slogan?: string;
   description?: string;
-  cuisineType?: string;
+  cuisineType?: string | null;
+
   contactEmail?: string;
   contactPhone?: string;
   contactAddress?: string;
   contactCity?: string;
   contactPostalCode?: string;
-  contactLatitude?: number;
-  contactLongitude?: number;
+  contactMapUrl?: string;
+  contactCountry?: string;
+  contactLatitude?: number | null;
+  contactLongitude?: number | null;
+
+  socialFacebook?: string;
+  socialTwitter?: string;
+  socialInstagram?: string;
+  socialLinkedin?: string;
+
   brandingPrimaryColor?: string;
   brandingSecondaryColor?: string;
+  brandingAccentColor?: string;
   brandingLogoUrl?: string;
   brandingCoverImageUrl?: string;
   brandingFaviconUrl?: string;
-  templateId?: string;
+
+  contentWelcomeText?: string;
+  contentAboutText?: string;
+  contentExperienceText?: string;
+  contentMissionText?: string;
+  contentFooterText?: string;
+  contentLegalMentions?: string;
+  contentFaqJson?: string;
+
+  companyLegalName?: string;
+  companySiret?: string;
+  companyVatNumber?: string;
+  companyCapital?: string;
+  companyRcsCity?: string;
+  companyLegalAddress?: string;
+  companyDpoEmail?: string;
+  companyDirectorPublication?: string;
+  companyMediatorName?: string;
+  companyMediatorUrl?: string;
+  /** Blob JSON des politiques légales. */
+  legalPoliciesJson?: string;
+
+  aboutYearsExperience?: number;
+  aboutSatisfiedClients?: number;
+  aboutSpecialtiesCount?: number;
+
+  seoMetaTitle?: string;
+  seoMetaDescription?: string;
+  seoMetaKeywords?: string;
+  seoOgTitle?: string;
+  seoOgDescription?: string;
+  seoOgImageUrl?: string;
+  seoTwitterTitle?: string;
+  seoTwitterDescription?: string;
+  seoTwitterImageUrl?: string;
+  /** Toujours `{}` sur la route publique (calculé ailleurs). */
+  seoStructuredData?: Record<string, unknown>;
+  seoRobots?: string | null;
+  seoRobotsIndex?: boolean | null;
+  seoRobotsFollow?: boolean | null;
+  seoRobotsNoarchive?: boolean | null;
+  seoRobotsMaxSnippet?: number | null;
+  seoRobotsMaxVideoPreview?: number | null;
+  seoRobotsMaxImagePreview?: string | null;
+  seoRobotsUnavailableAfter?: string | null;
+
   subdomainName?: string;
   subdomainCustomDomain?: string;
+  subdomainIsActive?: boolean;
+  subdomainRedirects?: Record<string, unknown>;
+  subdomainAnalytics?: Record<string, unknown>;
+
   settingsIsPublished?: boolean;
-  [key: string]: any;
-}
+  settingsShowPrices?: boolean;
+  settingsAllowOnlineOrders?: boolean;
+  settingsAllowReservations?: boolean;
+  settingsAllowLogin?: boolean;
+  settingsCurrency?: string;
+  settingsLanguage?: string;
+  settingsDeliveryFee?: number | null;
+  settingsMinOrderAmount?: number | null;
+  settingsTaxRate?: number | null;
+  settingsShowFaq?: boolean;
 
-// ==========================================
-// SOURCE: types/orders.ts
-// ==========================================
+  voiceAgentEnabled?: boolean;
 
-/**
- * Type de commande envoyé à l'API.
- * Le backend valide `^(delivery|takeout|dine-in)$` : les anciennes valeurs
- * `TAKEAWAY` / `DINE_IN` étaient rejetées par un HTTP 400.
- */
-export type DeliveryMethod = 'delivery' | 'takeout' | 'dine-in';
+  /** `template-1` … `template-6`. */
+  templateId?: string;
+  templateAppliedAt?: string;
 
-/**
- * Type de commande tel que sérialisé dans les réponses (`DELIVERY|TAKEOUT|DINE_IN`).
- */
-export type OrderType = 'DELIVERY' | 'TAKEOUT' | 'DINE_IN';
+  /** Le français est toujours implicite (`['fr', …]`). */
+  publishedLocales?: string[];
+  /** Libellés de chrome storefront (clés pointées : `nav.home`, …). */
+  uiLabels?: Record<string, string>;
 
-/**
- * Moyens de paiement acceptés (`^(card|cash|paypal|stripe|mobile)$`).
- */
-export type PaymentMethod = 'card' | 'cash' | 'paypal' | 'stripe' | 'mobile';
-
-/**
- * Coordonnées de livraison du client (`CustomerLocation` backend).
- */
-export interface CustomerLocation {
-  /** Obligatoire dès que `customerLocation` est fourni. */
-  latitude: number;
-  longitude: number;
-  /** Alternative aux coordonnées : une adresse non vide suffit pour livrer. */
-  address?: string;
-  city?: string;
-  postalCode?: string;
-}
-
-export interface OrderItemSupplement {
-  supplementId: string;
-  supplementName: string;
-  price: number;
-  quantity: number;
-}
-
-export interface OrderItemGarnish {
-  garnishId: string;
-  garnishName: string;
-  price: number;
-}
-
-/**
- * Article sélectionné dans le panier (`VitrineOrderItemRequest`).
- *
- * `totalPrice` est `@NotNull` côté backend : sans lui toute commande est
- * rejetée. Les prix restent revalidés côté serveur (`validateOrderTotals`).
- */
-export interface OrderItemRequest {
-  productId: string;
-  productName: string;
-  quantity: number;
-  unitPrice: number;
-  /** `unitPrice * quantity` + suppléments + garniture. */
-  totalPrice: number;
-  categoryId?: string;
-  categoryName?: string;
-  specialInstructions?: string;
-  supplements?: OrderItemSupplement[];
-  garnish?: OrderItemGarnish;
-}
-
-/**
- * Requête complète de passage de commande publique (`VitrineOrderRequest`).
- */
-export interface VitrineOrderRequest {
-  customerName: string;
-  customerEmail: string;
-  customerPhone: string;
-  deliveryMethod: DeliveryMethod;
-  paymentMethod: PaymentMethod;
-  items: OrderItemRequest[];
-  /** Requis pour `delivery` sans coordonnées GPS utilisables. */
-  customerLocation?: CustomerLocation;
-  deliveryAddress?: string;
-  deliveryInstructions?: string;
-  preferredDeliveryTime?: string;
-  tableNumber?: string;
-  tableToken?: string;
-  paymentToken?: string;
-  promoCode?: string;
-  pointsToRedeem?: number;
-  orderNotes?: string;
-  marketingConsent?: boolean;
-  subtotal?: number;
-  tax?: number;
-  deliveryFee?: number;
-  discount?: number;
-  total?: number;
-  recoveryToken?: string;
-  /** Champ anti-spam : doit rester vide. */
-  website?: string;
-  formTimestamp?: number;
-  /** Transmis en en-tête `Idempotency-Key`, jamais dans le corps. */
-  idempotencyKey?: string;
-}
-
-/**
- * Détail d'un article dans la réponse de commande.
- */
-export interface OrderItemResponse {
-  id: string;
-  productId?: string;
-  productName: string;
-  quantity: number;
-  unitPrice: number;
-  totalPrice: number;
-  specialInstructions?: string;
-}
-
-/**
- * Statuts d'une commande (`OrderStatus` backend).
- */
-export type OrderStatus =
-  | 'PENDING'
-  | 'CONFIRMED'
-  | 'PREPARING'
-  | 'READY'
-  | 'OUT_FOR_DELIVERY'
-  | 'DELIVERED'
-  | 'COMPLETED'
-  | 'CANCELLED'
-  | 'REFUSED'
-  | 'REFUNDED'
-  | 'PENDING_VERIFICATION';
-
-/**
- * Réponse retournée après création ou lecture d'une commande (`OrderResponse`).
- *
- * Les montants sont `subtotal`, `tax`, `deliveryFee`, `total` : le backend
- * n'expose ni `totalAmount` ni `subtotalAmount`.
- */
-export interface OrderResponse {
-  id: string;
-  restaurantId: string;
-  orderNumber: string;
-  customerName: string;
-  customerPhone: string;
-  customerEmail: string;
-  customerAddress?: string;
-  tableNumber?: string;
-  items: OrderItemResponse[];
-  subtotal: number;
-  tax: number;
-  deliveryFee: number;
-  total: number;
-  currency: string;
-  status: OrderStatus;
-  paymentMethod: string;
-  paymentStatus: string;
-  orderType: OrderType;
-  deliveryMethod?: string;
-  deliveryAddress?: string;
-  deliveryInstructions?: string;
-  cancellationReason?: string;
-  trackingUrl?: string;
-  estimatedTime?: number;
-  estimatedDeliveryTime?: string;
-  actualDeliveryTime?: string;
-  source?: string;
-  createdAt: string;
+  createdAt?: string;
   updatedAt?: string;
 }
-
-/**
- * Paramètres d'accès sécurisé pour le suivi d'une commande sans compte.
- * Double facteur anti-IDOR imposé par le backend : email + téléphone du client.
- */
-export interface OrderTrackingVerification {
-  customerEmail: string;
-  customerPhone: string;
-}
-
-/**
- * Paramètres pour l'annulation d'une commande publique.
- */
-export interface CancelOrderRequest {
-  customerEmail: string;
-  customerPhone: string;
-  reason?: string;
-}
-
-/**
- * Paramètres d'accès sécurisé pour le suivi d'une réservation de table.
- */
-export interface ReservationTrackingVerification {
-  customerEmail: string;
-  customerPhone: string;
-}
-
-/**
- * Paramètres pour l'annulation d'une réservation de table.
- */
-export interface CancelReservationRequest {
-  customerEmail: string;
-  customerPhone: string;
-  reason?: string;
-}
-
-/**
- * Suivi en temps réel de commande (`TrackOrderResponse`).
- */
-export interface OrderTrackingResponse {
-  orderId: string;
-  orderNumber: string;
-  status: OrderStatus;
-  statusDescription?: string;
-  orderTime?: string;
-  estimatedDeliveryTime?: string;
-  actualDeliveryTime?: string;
-  totalAmount?: number;
-  deliveryMethod?: string;
-  deliveryAddress?: string;
-  canBeCancelled?: boolean;
-  restaurant?: { name: string; phone?: string; address?: string };
-  progress?: Array<{ step: string; description?: string; timestamp?: string; completed?: boolean }>;
-  deliveryTracking?: {
-    driverName?: string;
-    driverPhone?: string;
-    currentLatitude?: number;
-    currentLongitude?: number;
-    etaMinutes?: number;
-  };
-  contactInfo?: { restaurantPhone?: string; supportEmail?: string; supportPhone?: string };
-}
-
-/**
- * Requête d'estimation de livraison (`EstimateDeliveryRequest`).
- */
-export interface EstimateDeliveryRequest {
-  latitude: number;
-  longitude: number;
-  /** 10 à 500 caractères, `@NotBlank` côté backend. */
-  address: string;
-  /** Format `HH:mm`. */
-  preferredTime?: string;
-  orderValue?: number;
-}
-
-/**
- * Estimation de livraison (`EstimateDeliveryResponse`).
- */
-export interface DeliveryEstimateResponse {
-  estimatedDeliveryMinutes: number;
-  estimatedDeliveryTime?: string;
-  distanceKm?: number;
-  deliveryFee: number;
-  withinDeliveryZone: boolean;
-  minimumOrderValue?: number;
-  freeDeliveryApplies?: boolean;
-  nextAvailableSlot?: string;
-  additionalInfo?: string;
-}
-
-/**
- * Requête de création d'une réservation de table (`CreateReservationRequest`).
- */
-export interface CreateReservationRequest {
-  customerName: string;
-  customerPhone: string;
-  customerEmail: string;
-  /** 1 à 50 convives. */
-  numberOfGuests: number;
-  /** Date-heure ISO 8601 dans le futur, ex. `2026-12-24T20:30:00`. */
-  reservationDate: string;
-  specialRequests?: string;
-  tableId?: string;
-  tableNumber?: string;
-  customerLatitude?: number;
-  customerLongitude?: number;
-  customerGpsAccuracyMeters?: number;
-  /** Champ anti-spam : doit rester vide. */
-  website?: string;
-  formTimestamp?: number;
-}
-
-export type ReservationStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW';
-
-/**
- * Réponse de réservation (`ReservationResponse`).
- */
-export interface ReservationResponse {
-  id: string;
-  reservationNumber: string;
-  restaurantId: string;
-  customerName: string;
-  customerEmail: string;
-  customerPhone: string;
-  numberOfGuests: number;
-  reservationDate: string;
-  status: ReservationStatus;
-  specialRequests?: string;
-  tableId?: string;
-  tableNumber?: string;
-  confirmedAt?: string;
-  cancelledAt?: string;
-  cancellationReason?: string;
-  notes?: string;
-  customerLatitude?: number;
-  customerLongitude?: number;
-  customerDistanceMeters?: number;
-  gpsVerifiedAt?: string;
-  createdAt: string;
-  updatedAt?: string;
-}
-
-/**
- * Paramètres publics d'un restaurant (taxe, couleurs, devise).
- */
-export interface PublicRestaurantSettingsResponse {
-  id: string;
-  name: string;
-  taxRate: number;
-  primaryColor?: string;
-  secondaryColor?: string;
-  logoUrl?: string;
-  currency: string;
-  acceptingOrders: boolean;
-}
-
-// ==========================================
-// SOURCE: types/delivery.ts
-// ==========================================
-
-/**
- * Statuts de livraison (`DeliveryStatus` backend).
- * `ACCEPTED`/`OUT_FOR_DELIVERY` n'existent pas côté serveur.
- */
-export type DeliveryStatus =
-  | 'PENDING'
-  | 'ASSIGNED'
-  | 'PICKED_UP'
-  | 'IN_TRANSIT'
-  | 'DELIVERED'
-  | 'FAILED'
-  | 'CANCELLED';
-
-export interface TrackingProgressStep {
-  key: string;
-  label: string;
-  completed: boolean;
-  current: boolean;
-  timestamp?: string;
-}
-
-/**
- * Suivi public de livraison (`PublicTrackingResponse`).
- *
- * ⚠️ Les coordonnées livreur sont aplaties (`driverLatitude` /
- * `driverLongitude`) et ne sont présentes qu'en `PICKED_UP` / `IN_TRANSIT`.
- */
-export interface PublicTrackingResponse {
-  trackingNumber: string;
-  orderNumber: string;
-  deliveryStatus: DeliveryStatus;
-  statusDisplayName?: string;
-  statusDescription?: string;
-  orderPlacedTime?: string;
-  estimatedDeliveryTime?: string;
-  actualDeliveryTime?: string;
-  deliveryAddress?: string;
-  driverName?: string;
-  driverLatitude?: number;
-  driverLongitude?: number;
-  restaurantName: string;
-  restaurantPhone?: string;
-  restaurantAddress?: string;
-  restaurantLatitude?: number;
-  restaurantLongitude?: number;
-  totalAmount?: number;
-  currency?: string;
-  progressSteps?: TrackingProgressStep[];
-}
-
-// ==========================================
-// SOURCE: types/tables.ts
-// ==========================================
-
-/**
- * Statut d'une table (`RestaurantTable.TableStatus`).
- */
-export type TableStatus = 'AVAILABLE' | 'OCCUPIED' | 'RESERVED' | 'CLEANING' | 'BLOCKED' | 'MERGED';
-
-/**
- * Informations publiques d'une table pour le scan QR Code (Dine-in).
- */
-export interface PublicTableResponse {
-  id: string;
-  restaurantId: string;
-  /** Entier côté backend (et non chaîne). */
-  tableNumber: number;
-  name?: string;
-  capacity: number;
-  status: TableStatus;
-  shape?: string;
-  floorId?: string;
-  isActive: boolean;
-  /** Jeton à transmettre lors d'une commande dine-in. */
-  tableSessionToken?: string;
-}
-
-// ==========================================
-// SOURCE: types/live-agent.ts
-// ==========================================
-
-/**
- * Configuration pour la session de l'Agent Vocal & Chat Storefront.
- */
-export interface LiveAgentSessionConfig {
-  /**
-   * Slug sous-domaine ou identifiant du restaurant (ex: 'bella-vita').
-   */
-  restaurantSlug: string;
-
-  /**
-   * URL de base WebSocket optionnelle (ex: 'wss://api.restorino.com' ou 'ws://localhost:8080').
-   * Si non fourni, déduit automatiquement à partir du baseUrl du client.
-   */
-  wsUrl?: string;
-
-  /**
-   * Jeton de session déjà obtenu (`POST /api/public/live-agent/{slug}/session`).
-   * S'il est omis, le SDK le demande automatiquement avant d'ouvrir le socket.
-   */
-  grant?: string;
-
-  /**
-   * Callback déclenché lors de la réception d'un événement textuel ou transcript.
-   * Le backend émet parfois `agent` : le SDK normalise en `assistant`.
-   */
-  onTranscript?: (role: 'user' | 'assistant', text: string) => void;
-
-  /**
-   * Callback déclenché à la réception du cadre `AUDIO_META`
-   * (fréquence d'échantillonnage réelle du flux, 24 kHz par défaut).
-   */
-  onAudioMeta?: (meta: LiveAgentAudioMeta) => void;
-
-  /**
-   * Callback déclenché lors de la réception d'un chunk audio brut.
-   * La fréquence réelle est fournie par `onAudioMeta` : ne pas la supposer.
-   */
-  onAudio?: (audioChunk: Uint8Array) => void;
-
-  /**
-   * Callback déclenché lorsque l'agent vocal propose une action storefront
-   * (ajout au panier, réservation). L'action reste **en attente** jusqu'à
-   * `session.confirmAction(actionId)`.
-   */
-  onClientAction?: (action: LiveAgentClientAction) => void;
-
-  /**
-   * Callback déclenché lors du changement d'état de l'agent.
-   */
-  onStatusChange?: (status: LiveAgentStatus) => void;
-
-  /**
-   * Callback déclenché si la parole de l'agent est interrompue par l'utilisateur.
-   */
-  onInterrupted?: () => void;
-
-  /**
-   * Callback déclenché lorsque le serveur termine la session (code 4001).
-   * Le SDK ne doit pas se reconnecter automatiquement.
-   */
-  onSessionEnded?: (reason?: string) => void;
-
-  /**
-   * Callback d'erreur.
-   */
-  onError?: (error: Error) => void;
-
-  /**
-   * Callback de déconnexion.
-   */
-  onClose?: () => void;
-}
-
-/**
- * Métadonnées du flux audio descendant.
- */
-export interface LiveAgentAudioMeta {
-  encoding?: string;
-  sampleRate: number;
-  channels?: number;
-}
-
-/**
- * Statuts possibles de l'agent vocal en temps réel.
- *
- * Le backend émet `{"type":"STATUS","message":"READY"|"LISTENING"|"THINKING"}` :
- * `READY` fait donc partie du contrat. `UPSTREAM_DISCONNECTED` a été retiré,
- * il n'est émis par aucune branche du serveur.
- */
-export type LiveAgentStatus =
-  | 'CONNECTING'
-  | 'CONNECTED'
-  | 'READY'
-  | 'LISTENING'
-  | 'THINKING'
-  | 'SPEAKING'
-  | 'INTERRUPTED'
-  | 'DISCONNECTED'
-  | 'ERROR';
-
-/**
- * Action émise par l'agent vocal à destination de la vitrine.
- *
- * Le backend envoie `{"type":"ACTION_CART_ADD","payload":{…}}` : `action`
- * reprend le vocabulaire serveur (`ACTION_*`) pour ne rien perdre. Les cadres
- * historiques portant un `action` de premier niveau conservent `ADD_TO_CART`,
- * `NAVIGATE` et `SELECT_ITEM`.
- */
-export interface LiveAgentClientAction {
-  action: LiveAgentClientActionType;
-  /**
-   * Corps de l'action. Pour `ACTION_RESERVATION_PENDING` / `ACTION_ORDER_PENDING`
-   * il contient `actionId` et `action` (nom de l'outil serveur).
-   */
-  payload: Record<string, any>;
-  /** Identifiant à renvoyer via `confirmAction()` pour appliquer l'action. */
-  actionId?: string;
-}
-
-/**
- * Vocabulaire des actions : types `ACTION_*` émis par le backend, plus les
- * alias historiques (`ADD_TO_CART`, `NAVIGATE`, `SELECT_ITEM`).
- */
-export type LiveAgentClientActionType =
-  | 'ADD_TO_CART'
-  | 'NAVIGATE'
-  | 'SELECT_ITEM'
-  | 'ACTION_CART_ADD'
-  | 'ACTION_RESERVATION_PENDING'
-  | 'ACTION_RESERVATION_CREATED'
-  | 'ACTION_ORDER_PENDING'
-  | 'ACTION_ORDER_PLACED'
-  | 'ACTION_ORDER_TRACKING'
-  | 'ACTION_AVAILABILITY_CONFIRMED'
-  | 'ACTION_AVAILABILITY_UNAVAILABLE'
-  | 'ACTION_NAVIGATE_CATEGORY'
-  | 'ACTION_DISH_RECOMMENDATION'
-  | string;
-
-/**
- * Noms d'événements supportés par la session de l'agent vocal en temps réel.
- */
-export type LiveAgentEvent =
-  | 'transcript'
-  | 'audio'
-  | 'audioMeta'
-  | 'action'
-  | 'status'
-  | 'interrupted'
-  | 'sessionEnded'
-  | 'error'
-  | 'close';
-
-/**
- * Signature des écouteurs selon le type d'événement.
- */
-export type LiveAgentEventListener<E extends LiveAgentEvent> =
-  E extends 'transcript' ? (role: 'user' | 'assistant', text: string) => void :
-  E extends 'audio' ? (audioChunk: Uint8Array) => void :
-  E extends 'audioMeta' ? (meta: LiveAgentAudioMeta) => void :
-  E extends 'action' ? (action: LiveAgentClientAction) => void :
-  E extends 'status' ? (status: LiveAgentStatus) => void :
-  E extends 'interrupted' ? () => void :
-  E extends 'sessionEnded' ? (reason?: string) => void :
-  E extends 'error' ? (error: Error) => void :
-  E extends 'close' ? () => void :
-  never;
 
 // ==========================================
 // SOURCE: security/scope.ts
 // ==========================================
 
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
 /**
  * Storefront scope guard.
  *
@@ -1649,6 +1836,10 @@ export function isStorefrontEndpoint(endpoint: string): boolean {
 // SOURCE: http/http-client.ts
 // ==========================================
 
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+
+
 /**
  * Marque partagée par les builds CJS et ESM (registre global des symboles).
  * Elle évite qu'un simple objet `{ name: 'RestorinoApiError' }` soit pris pour
@@ -1720,20 +1911,32 @@ export interface RequestOptions {
  */
 export class HttpClient {
   private config: RestorinoClientConfig;
+  /**
+   * Périmètre figé à la construction. `config.scope` reste exposé pour
+   * l'observabilité, mais le garde lit ce champ : une écriture directe dans
+   * `http.config.scope` ne peut pas élargir le périmètre.
+   */
+  private readonly enforcedScope: 'storefront' | 'all';
   private token: string | null = null;
   private refreshToken: string | null = null;
-  private tokenStorageKey: string;
-  private refreshTokenStorageKey: string;
-  private deviceFingerprintStorageKey: string;
   private ephemeralFingerprint: string | null = null;
   private refreshPromise: Promise<boolean> | null = null;
   /** Incrémenté à chaque fermeture de session (voir `clearTokens`). */
   private sessionGeneration = 0;
+  /** Empêche une rafale de POST /api/auth/refresh après un échec. */
+  private refreshBlockedUntil = 0;
+  /** Vrai après une expiration/fermeture : supprime les tentatives de refresh. */
+  private sessionDead = false;
   /** Compteur local, garantit l'unicité des clés d'idempotence sans CSPRNG. */
   private idempotencyCounter = 0;
 
   /** Taille maximale lue sur un corps de réponse d'erreur (8 Kio). */
   private static readonly MAX_ERROR_BODY_BYTES = 8192;
+  private static readonly DEFAULT_TOKEN_KEY = 'restorino_customer_token';
+  private static readonly DEFAULT_REFRESH_TOKEN_KEY = 'restorino_customer_refresh_token';
+  private static readonly DEFAULT_FINGERPRINT_KEY = 'restorino_device_fingerprint';
+  /** Durée pendant laquelle un refresh échoué n'est pas retenté. */
+  private static readonly REFRESH_BACKOFF_MS = 30000;
 
   /**
    * Valide `baseUrl` : seuls les absolus http(s) et les chemins racine
@@ -1792,9 +1995,7 @@ export class HttpClient {
       // Défaut explicite : le contrat storefront ne peut pas être désactivé par omission.
       scope: config?.scope === 'all' ? 'all' : 'storefront'
     };
-    this.tokenStorageKey = config.tokenStorageKey || 'restorino_customer_token';
-    this.refreshTokenStorageKey = config.refreshTokenStorageKey || 'restorino_customer_refresh_token';
-    this.deviceFingerprintStorageKey = config.deviceFingerprintStorageKey || 'restorino_device_fingerprint';
+    this.enforcedScope = this.config.scope === 'all' ? 'all' : 'storefront';
     this.token = this.loadToken();
     this.refreshToken = this.loadRefreshToken();
   }
@@ -1818,7 +2019,11 @@ export class HttpClient {
    */
   public setToken(token: string | null): void {
     this.token = token;
-    this.persistValue(this.tokenStorageKey, token);
+    if (token) {
+      this.refreshBlockedUntil = 0;
+      this.sessionDead = false;
+    }
+    this.persistValue(this.tokenStorageKey(), token);
   }
 
   /**
@@ -1826,7 +2031,11 @@ export class HttpClient {
    */
   public setRefreshToken(refreshToken: string | null): void {
     this.refreshToken = refreshToken;
-    this.persistValue(this.refreshTokenStorageKey, refreshToken);
+    if (refreshToken) {
+      this.refreshBlockedUntil = 0;
+      this.sessionDead = false;
+    }
+    this.persistValue(this.refreshTokenStorageKey(), refreshToken);
   }
 
   /**
@@ -1840,9 +2049,25 @@ export class HttpClient {
   }
 
   /**
-   * Supprime le token de session.
+   * Réarme la session après une authentification réussie.
+   *
+   * En mode cookies le backend ne renvoie aucun token local : sans cet appel,
+   * la session resterait marquée « morte » après un `clearTokens()` de login et
+   * aucun refresh ultérieur ne serait tenté.
+   */
+  public markSessionActive(): void {
+    this.sessionDead = false;
+    this.refreshBlockedUntil = 0;
+  }
+
+  /**
+   * Supprime le token d'accès.
+   *
+   * Incrémente la génération de session pour qu'un rafraîchissement en vol ne
+   * puisse pas réinstaller le jeton qui vient d'être retiré.
    */
   public clearToken(): void {
+    this.sessionGeneration++;
     this.setToken(null);
   }
 
@@ -1854,6 +2079,8 @@ export class HttpClient {
    */
   public clearTokens(): void {
     this.sessionGeneration++;
+    this.refreshBlockedUntil = Date.now() + HttpClient.REFRESH_BACKOFF_MS;
+    this.sessionDead = true;
     this.setToken(null);
     this.setRefreshToken(null);
   }
@@ -1880,15 +2107,19 @@ export class HttpClient {
 
     const previousTenant = this.config.tenantId;
     const previousRestaurant = this.config.restaurantId;
+    const previousBaseUrl = this.config.baseUrl;
     this.config = { ...this.config, ...safeConfig };
 
-    // Changer de contexte tenant/restaurant sans invalider la session laisse
-    // en place un JWT appartenant à l'ancien tenant (fuite inter-tenant côté UI,
-    // requêtes rejetées par le backend).
-    if (
+    // Changer de contexte tenant/restaurant, ou d'origine, sans invalider la
+    // session laisse en place un JWT appartenant à l'ancien contexte (fuite
+    // inter-tenant) — pire, changer `baseUrl` enverrait le Bearer et
+    // l'empreinte d'appareil à un hôte tiers.
+    const contextChanged =
       (safeConfig.tenantId !== undefined && safeConfig.tenantId !== previousTenant) ||
-      (safeConfig.restaurantId !== undefined && safeConfig.restaurantId !== previousRestaurant)
-    ) {
+      (safeConfig.restaurantId !== undefined && safeConfig.restaurantId !== previousRestaurant);
+    const originChanged = safeConfig.baseUrl !== undefined && safeConfig.baseUrl !== previousBaseUrl;
+
+    if (contextChanged || originChanged) {
       this.clearTokens();
     }
   }
@@ -1899,6 +2130,9 @@ export class HttpClient {
   public getConfig(): RestorinoClientConfig {
     return {
       ...this.config,
+      // Rapporte le périmètre réellement appliqué : si `config.scope` a été
+      // modifié à la main, le garde continue d'utiliser `enforcedScope`.
+      scope: this.enforcedScope,
       defaultHeaders: this.config.defaultHeaders ? { ...this.config.defaultHeaders } : undefined
     };
   }
@@ -1978,12 +2212,24 @@ export class HttpClient {
     }
   }
 
+  private tokenStorageKey(): string {
+    return this.config.tokenStorageKey || HttpClient.DEFAULT_TOKEN_KEY;
+  }
+
+  private refreshTokenStorageKey(): string {
+    return this.config.refreshTokenStorageKey || HttpClient.DEFAULT_REFRESH_TOKEN_KEY;
+  }
+
+  private deviceFingerprintStorageKey(): string {
+    return this.config.deviceFingerprintStorageKey || HttpClient.DEFAULT_FINGERPRINT_KEY;
+  }
+
   private loadToken(): string | null {
-    return this.loadStoredValue(this.tokenStorageKey);
+    return this.loadStoredValue(this.tokenStorageKey());
   }
 
   private loadRefreshToken(): string | null {
-    return this.loadStoredValue(this.refreshTokenStorageKey);
+    return this.loadStoredValue(this.refreshTokenStorageKey());
   }
 
   /**
@@ -1995,14 +2241,22 @@ export class HttpClient {
       return this.refreshPromise;
     }
 
-    const currentRefreshToken = this.refreshToken;
-    const cookieMode = this.credentialsMode() !== 'omit';
-
-    if (!currentRefreshToken && !cookieMode) {
+    // Après un échec, ne pas transformer chaque requête protégée en nouveau
+    // POST /api/auth/refresh : sans cette borne, une session morte génère une
+    // requête de refresh par poll, indéfiniment.
+    if (this.sessionDead || Date.now() < this.refreshBlockedUntil) {
       return false;
     }
 
-    this.refreshPromise = (async () => {
+    // Le refresh est **cookie-only** : le backend ne lit ni corps ni en-tête.
+    // Sans transport de cookies (credentials `omit`, ou `same-origin` vers une
+    // autre origine), l'appel est voué au 401 et ne ferait qu'annoncer à tort
+    // une session expirée.
+    if (!this.refreshTransportAvailable()) {
+      return false;
+    }
+
+    const runRefresh = async (): Promise<boolean> => {
       const generation = this.sessionGeneration;
       try {
         // Le backend lit le refresh token **uniquement** dans le cookie
@@ -2030,6 +2284,7 @@ export class HttpClient {
         // le prendre pour tel rejouerait la requête avec les mêmes jetons et
         // masquerait la vraie cause derrière un 401 secondaire.
         if (refreshResponse && refreshResponse.success === false) {
+          this.refreshBlockedUntil = Date.now() + HttpClient.REFRESH_BACKOFF_MS;
           return false;
         }
 
@@ -2042,8 +2297,10 @@ export class HttpClient {
 
         // Le backend rafraîchit à partir des cookies HttpOnly et répond
         // `{success:true}` sans renvoyer de token : un 2xx = session renouvelée.
+        this.refreshBlockedUntil = 0;
         return true;
       } catch {
+        this.refreshBlockedUntil = Date.now() + HttpClient.REFRESH_BACKOFF_MS;
         if (this.config.onRefreshTokenFailed) {
           this.config.onRefreshTokenFailed();
         }
@@ -2051,9 +2308,37 @@ export class HttpClient {
       } finally {
         this.refreshPromise = null;
       }
-    })();
+    };
+
+    // Web Locks serialise rotation across tabs. Without it, two tabs rotating
+    // the same refresh cookie trip reuse detection and revoke the whole family.
+    // The API is optional: unsupported runtimes keep the single-tab behaviour.
+    const locks = (globalThis as any)?.navigator?.locks;
+    this.refreshPromise = locks?.request
+      ? (locks.request('restorino-token-refresh', runRefresh) as Promise<boolean>)
+      : runRefresh();
 
     return this.refreshPromise;
+  }
+
+  /**
+   * Un refresh ne peut aboutir que si le navigateur enverra le cookie
+   * `customer_refresh_token` à cet appel.
+   */
+  private refreshTransportAvailable(): boolean {
+    const mode = this.credentialsMode();
+    if (mode === 'omit') return false;
+    if (mode !== 'same-origin') return true;
+
+    // `same-origin` : le cookie n'est envoyé que si baseUrl partage l'origine
+    // de la page. Une baseUrl relative est, par construction, même-origine.
+    if (!this.config.baseUrl) return true;
+    if (typeof window === 'undefined') return false;
+    try {
+      return new URL(this.config.baseUrl, window.location.href).origin === window.location.origin;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -2073,9 +2358,13 @@ export class HttpClient {
   ): Promise<T> {
     const method = options.method || 'GET';
     const isIdempotent = method === 'GET' || method === 'HEAD';
-    const maxRetries = options.retries !== undefined
-      ? options.retries
-      : (isIdempotent ? (this.config.retries ?? 0) : 0);
+    // `options.retries` ne doit jamais rendre rejouable une mutation non
+    // idempotente sans clé : un 504 signifie « l'écriture a peut-être été
+    // appliquée ». Une mutation n'est rejouable que si l'appelant fournit une
+    // `Idempotency-Key` (le backend renvoie alors la réponse d'origine).
+    const maxRetries = isIdempotent
+      ? (options.retries !== undefined ? options.retries : (this.config.retries ?? 0))
+      : (options.idempotencyKey ? (options.retries ?? 0) : 0);
     const baseRetryDelay = options.retryDelayMs !== undefined
       ? options.retryDelayMs
       : (this.config.retryDelayMs ?? 300);
@@ -2140,7 +2429,10 @@ export class HttpClient {
         // Rejouer un POST sans clé peut dupliquer une écriture partiellement appliquée.
         const isConflict = err instanceof RestorinoApiError && err.status === 409;
         const conflictReplaySafe = isIdempotent || Boolean(options.idempotencyKey);
-        const canRetryConflict = isConflict && conflictReplaySafe && attempt < 2;
+        // Le budget 409 est un sous-ensemble du budget de réessai, pas un
+        // budget parallèle : `retries: 0` ne doit pas produire un rejeu.
+        const canRetryConflict =
+          isConflict && conflictReplaySafe && attempt < Math.min(maxRetries, 2);
 
         if ((!isTransient && !canRetryConflict) || (!canRetryConflict && attempt >= maxRetries)) {
           throw err;
@@ -2173,7 +2465,7 @@ export class HttpClient {
     // Périmètre : le SDK storefront ne peut appeler que la surface publique et
     // l'espace client. Tout le reste est refusé AVANT quel appel réseau, y
     // compris via l'échappatoire `http.request()`.
-    if (this.config.scope !== 'all' && !isStorefrontEndpoint(endpoint)) {
+    if (this.enforcedScope !== 'all' && !isStorefrontEndpoint(endpoint)) {
       throw new RestorinoApiError(
         403,
         `Endpoint hors périmètre storefront : ${endpoint}`,
@@ -2184,43 +2476,45 @@ export class HttpClient {
     const controller = new AbortController();
     const effectiveTimeout = timeoutMs !== undefined ? timeoutMs : (this.config.timeoutMs ?? 30000);
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
 
     if (effectiveTimeout > 0) {
       timer = setTimeout(() => {
+        timedOut = true;
         controller.abort(new Error(`Délai d'attente dépassé (${effectiveTimeout}ms).`));
       }, effectiveTimeout);
     }
 
-    let onCallerAbort: (() => void) | null = null;
-    if (callerSignal) {
-      if (callerSignal.aborted) {
-        controller.abort(callerSignal.reason);
-      } else {
-        onCallerAbort = () => controller.abort(callerSignal.reason);
-        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-      }
-    }
-
     const url = this.buildUrl(endpoint, params);
     const isIdempotentMethod = method === 'GET' || method === 'HEAD';
+    const hasBody = body !== undefined && body !== null;
+
+    if (isIdempotentMethod && hasBody) {
+      if (timer) clearTimeout(timer);
+      throw new RestorinoApiError(
+        400,
+        'Une requête GET/HEAD ne peut pas porter de corps.',
+        'INVALID_REQUEST'
+      );
+    }
 
     const headers: Record<string, string> = { Accept: 'application/json' };
     this.mergeHeaders(headers, this.config.defaultHeaders);
     this.mergeHeaders(headers, customHeaders);
 
-    if (!isFormData && body && method !== 'GET') {
-      headers['Content-Type'] = 'application/json';
+    if (!isFormData && hasBody && method !== 'GET') {
+      this.setHeader(headers, 'Content-Type', 'application/json');
     }
 
     this.applyTenantHeaders(headers);
 
     const deviceFingerprint = this.getDeviceFingerprint();
     if (deviceFingerprint) {
-      headers['X-Device-Fingerprint'] = deviceFingerprint;
+      this.setHeader(headers, 'X-Device-Fingerprint', deviceFingerprint);
     }
 
     if (options.idempotencyKey) {
-      headers['Idempotency-Key'] = this.sanitizeHeaderValue(options.idempotencyKey);
+      this.setHeader(headers, 'Idempotency-Key', this.sanitizeHeaderValue(options.idempotencyKey));
     }
 
     // Double-submit CSRF : le backend publie le jeton dans le cookie lisible
@@ -2228,12 +2522,12 @@ export class HttpClient {
     if (!isIdempotentMethod && this.config.csrf !== false) {
       const csrfToken = this.readCookie('XSRF-TOKEN');
       if (csrfToken) {
-        headers['X-XSRF-TOKEN'] = this.sanitizeHeaderValue(csrfToken);
+        this.setHeader(headers, 'X-XSRF-TOKEN', this.sanitizeHeaderValue(csrfToken));
       }
     }
 
     if (this.token) {
-      headers['Authorization'] = `Bearer ${this.sanitizeHeaderValue(this.token)}`;
+      this.setHeader(headers, 'Authorization', `Bearer ${this.sanitizeHeaderValue(this.token)}`);
     } else if (requiresAuth && this.credentialsMode() === 'omit') {
       // Sans token et sans cookies, aucun moyen de s'authentifier : on échoue
       // localement plutôt que d'émettre un appel voué au 401.
@@ -2241,10 +2535,23 @@ export class HttpClient {
       throw new RestorinoApiError(401, 'Authentification requise pour cette action.', 'UNAUTHORIZED');
     }
 
+    // Enregistré après le contrôle d'authentification local : un `throw`
+    // antérieur laissait le listener sur un AbortSignal longue durée
+    // (accumulation + avertissements MaxListeners sous Node).
+    let onCallerAbort: (() => void) | null = null;
+    if (callerSignal) {
+      if (callerSignal.aborted) {
+        if (timer) clearTimeout(timer);
+        throw new RestorinoApiError(0, 'Requête annulée.', 'REQUEST_ABORTED');
+      }
+      onCallerAbort = () => controller.abort(callerSignal.reason);
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+
     const fetchOptions: RequestInit = {
       method,
       headers,
-      body: isFormData ? body : (body ? JSON.stringify(body) : undefined),
+      body: isFormData ? body : (hasBody ? JSON.stringify(body) : undefined),
       credentials: this.credentialsMode(),
       signal: controller.signal
     };
@@ -2261,7 +2568,16 @@ export class HttpClient {
       response = await fetch(url, fetchOptions);
     } catch (networkError: any) {
       if (networkError?.name === 'AbortError' || controller.signal.aborted) {
-        throw new RestorinoApiError(408, networkError?.message || 'La requête a expiré (timeout).', 'REQUEST_TIMEOUT');
+        // Distinguer l'annulation de l'appelant du timeout interne : les deux
+        // passent par `controller.abort`, mais seul le second est un 408.
+        if (timedOut) {
+          throw new RestorinoApiError(
+            408,
+            networkError?.message || 'La requête a expiré (timeout).',
+            'REQUEST_TIMEOUT'
+          );
+        }
+        throw new RestorinoApiError(0, 'Requête annulée.', 'REQUEST_ABORTED');
       }
       throw new RestorinoApiError(0, networkError?.message || 'Impossible de contacter le serveur.', 'NETWORK_ERROR');
     } finally {
@@ -2289,9 +2605,13 @@ export class HttpClient {
     // la session en cours : on ne réagit que sur les appels authentifiés.
     if (response.status === 401 && requiresAuth) {
       const autoRefreshEnabled = this.config.autoRefreshToken !== false;
-      const canRefresh = this.refreshToken !== null || this.credentialsMode() !== 'omit';
+      const canRefresh =
+        autoRefreshEnabled &&
+        !skipAuthRefresh &&
+        !this.sessionDead &&
+        this.refreshTransportAvailable();
 
-      if (autoRefreshEnabled && !skipAuthRefresh && canRefresh) {
+      if (canRefresh) {
         const refreshed = await this.tryRefreshToken();
         if (refreshed) {
           // Rejouer une seule fois la requête protégée
@@ -2302,15 +2622,24 @@ export class HttpClient {
         }
       }
 
-      this.clearTokens();
-      if (this.config.onTokenExpired) {
-        this.config.onTokenExpired();
+      // Plusieurs requêtes concurrentes reçoivent le même 401 : seule la
+      // première ferme la session et notifie, sinon `onTokenExpired` est
+      // déclenché N fois pour une seule expiration.
+      if (!this.sessionDead) {
+        this.clearTokens();
+        if (this.config.onTokenExpired) {
+          this.config.onTokenExpired();
+        }
       }
     }
 
     if (!response.ok) {
       await this.handleErrorResponse(response, requestId);
     }
+
+    // Une réponse 2xx prouve que la session est utilisable : réarmer le
+    // refresh pour une éventuelle expiration ultérieure.
+    this.sessionDead = false;
 
     // Gestion des réponses vides (ex: 204 No Content)
     if (response.status === 204) {
@@ -2365,6 +2694,20 @@ export class HttpClient {
     return this.config.credentials || 'include';
   }
 
+  /**
+   * Écrit un en-tête en supprimant d'abord toute variante de casse existante.
+   * Sans cela, `content-type` fourni par l'appelant + `Content-Type` du SDK
+   * produisent deux clés distinctes, que Fetch fusionne en
+   * `text/plain, application/json` (415 côté serveur).
+   */
+  private setHeader(target: Record<string, string>, name: string, value: string): void {
+    const lower = name.toLowerCase();
+    for (const existing of Object.keys(target)) {
+      if (existing.toLowerCase() === lower) delete target[existing];
+    }
+    target[name] = value;
+  }
+
   private mergeHeaders(target: Record<string, string>, source?: Record<string, string>): void {
     if (!source) return;
     for (const [key, value] of Object.entries(source)) {
@@ -2372,7 +2715,7 @@ export class HttpClient {
       if (value === undefined || value === null) continue;
       const cleanKey = this.sanitizeHeaderValue(key);
       if (!cleanKey) continue;
-      target[cleanKey] = this.sanitizeHeaderValue(value);
+      this.setHeader(target, cleanKey, this.sanitizeHeaderValue(value));
     }
   }
 
@@ -2389,14 +2732,19 @@ export class HttpClient {
     const restaurant = this.sanitizeHeaderValue(this.config.restaurantId);
 
     if (tenant) {
-      if (HttpClient.UUID_PATTERN.test(tenant)) headers['x-tenant-id'] = tenant;
-      else headers['x-tenant-slug'] = tenant;
+      if (HttpClient.UUID_PATTERN.test(tenant)) this.setHeader(headers, 'x-tenant-id', tenant);
+      else this.setHeader(headers, 'x-tenant-slug', tenant);
     }
 
     if (restaurant) {
-      if (HttpClient.UUID_PATTERN.test(restaurant)) headers['x-restaurant-id'] = restaurant;
-      else if (!headers['x-tenant-slug']) headers['x-tenant-slug'] = restaurant;
+      if (HttpClient.UUID_PATTERN.test(restaurant)) this.setHeader(headers, 'x-restaurant-id', restaurant);
+      else if (!this.hasHeader(headers, 'x-tenant-slug')) this.setHeader(headers, 'x-tenant-slug', restaurant);
     }
+  }
+
+  private hasHeader(headers: Record<string, string>, name: string): boolean {
+    const lower = name.toLowerCase();
+    return Object.keys(headers).some((key) => key.toLowerCase() === lower);
   }
 
   private readCookie(name: string): string | null {
@@ -2427,11 +2775,11 @@ export class HttpClient {
     if (this.ephemeralFingerprint) return this.ephemeralFingerprint;
     if (typeof window === 'undefined') return null;
 
-    let stored = this.loadStoredValue(this.deviceFingerprintStorageKey);
+    let stored = this.loadStoredValue(this.deviceFingerprintStorageKey());
     if (!stored) {
       try {
         if (typeof localStorage !== 'undefined') {
-          const raw = localStorage.getItem(this.deviceFingerprintStorageKey);
+          const raw = localStorage.getItem(this.deviceFingerprintStorageKey());
           if (
             raw &&
             typeof raw === 'string' &&
@@ -2462,10 +2810,10 @@ export class HttpClient {
       return null;
     }
 
-    this.persistValue(this.deviceFingerprintStorageKey, generated);
+    this.persistValue(this.deviceFingerprintStorageKey(), generated);
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(this.deviceFingerprintStorageKey, generated);
+        localStorage.setItem(this.deviceFingerprintStorageKey(), generated);
       }
     } catch {
       // Ignorer si localStorage inaccessible
@@ -2633,18 +2981,36 @@ export class HttpClient {
       errorData = { message: response.statusText || 'Erreur inconnue' };
     }
 
+    // Le backend renvoie les erreurs métier dans des EN-TÊTES avec un corps
+    // vide (`Error-Code` + `X-Error-Message`) : les ignorer faisait tomber
+    // TERMS_NOT_ACCEPTED, GPS_COORDINATES_REQUIRED, TABLE_NUMBER_REQUIRED ou
+    // DINE_IN_OUT_OF_RANGE dans un générique « Erreur serveur (400) ».
+    const headerCode = response.headers.get('error-code') || undefined;
+    const headerMessage = response.headers.get('x-error-message') || undefined;
+
     const rawMessage =
       (errorData && typeof errorData.message === 'string' && errorData.message) ||
+      headerMessage ||
       (errorData && typeof errorData.error === 'string' && errorData.error) ||
       `Erreur serveur (${response.status})`;
     const message = rawMessage.slice(0, 1000);
     const errorType =
-      (errorData && typeof errorData.error === 'string' && errorData.error) || 'API_ERROR';
+      (errorData && typeof errorData.error === 'string' && errorData.error) ||
+      headerCode ||
+      'API_ERROR';
     const field = errorData && typeof errorData.field === 'string' ? errorData.field : undefined;
 
     // Borner le corps d'erreur conservé en mémoire : une réponse volumineuse
     // (ou piégée) ne doit pas saturer la heap du client.
     let rawPayload: unknown = errorData;
+    if (
+      errorData &&
+      typeof errorData === 'object' &&
+      Object.keys(errorData).length === 0 &&
+      (headerCode || headerMessage)
+    ) {
+      rawPayload = { error: headerCode, message: headerMessage };
+    }
     try {
       if (JSON.stringify(errorData).length > 8192) {
         rawPayload = { message };
@@ -2668,6 +3034,11 @@ export class HttpClient {
 // ==========================================
 // SOURCE: modules/auth.ts
 // ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+
+
 
 export class AuthModule {
   constructor(private http: HttpClient) {}
@@ -2694,8 +3065,15 @@ export class AuthModule {
    * (compatibilité avec les backends en mode Bearer).
    */
   private adoptSession(response?: CustomerAuthResponse | null): void {
+    // Un login remplace la session précédente : sans ce nettoyage, le Bearer
+    // ou le refresh token laissé par un autre compte reste attaché aux
+    // requêtes suivantes (et `getRefreshToken()` renvoie le secret d'autrui).
+    this.http.clearTokens();
     if (response && response.token) {
       this.http.setAuthTokens(response.token, response.refreshToken ?? undefined);
+    } else {
+      // Mode cookies : la session est établie par le cookie, sans token local.
+      this.http.markSessionActive();
     }
   }
 
@@ -2855,6 +3233,13 @@ export class AuthModule {
 // ==========================================
 // SOURCE: modules/customer.ts
 // ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+
+
+
+
 
 export class CustomerModule {
   constructor(private http: HttpClient) {}
@@ -3100,647 +3485,12 @@ export class CustomerModule {
 }
 
 // ==========================================
-// SOURCE: modules/loyalty.ts
-// ==========================================
-
-const RESTAURANT_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-export class LoyaltyModule {
-  constructor(private http: HttpClient) {}
-
-  /**
-   * Récupère le statut fidélité (solde de points, palier courant et progression).
-   */
-  public async getStatus(): Promise<CustomerLoyalty> {
-    return this.http.request<CustomerLoyalty>('/api/customers/loyalty', {
-      method: 'GET',
-      requiresAuth: true
-    });
-  }
-
-  /**
-   * Récupère la liste des récompenses échangeables.
-   */
-  public async getRewards(): Promise<LoyaltyReward[]> {
-    return this.http.request<LoyaltyReward[]>('/api/customers/loyalty/rewards', {
-      method: 'GET',
-      requiresAuth: true
-    });
-  }
-
-  /**
-   * Échange des points contre une récompense.
-   *
-   * `Idempotency-Key` : le backend marque l'endpoint `@Idempotent`, mais
-   * n'applique la garde que si l'en-tête est présent. Une clé est donc générée
-   * par défaut (et reste stable à travers les réessais internes) ; l'appelant
-   * peut fournir la sienne pour rendre un réessai applicatif sûr.
-   */
-  public async redeemReward(rewardId: string, idempotencyKey?: string): Promise<RedemptionResult> {
-    return this.http.request<RedemptionResult>(`/api/customers/loyalty/rewards/${encodeURIComponent(rewardId)}/redeem`, {
-      method: 'POST',
-      requiresAuth: true,
-      idempotencyKey: idempotencyKey ?? this.http.createIdempotencyKey()
-    });
-  }
-
-  /**
-   * Récupère les informations publiques de la campagne d'avis Google du restaurant.
-   * Le paramètre de chemin doit être un UUID (un slug produit un 400).
-   */
-  public async getGoogleReviewInfo(restaurantId?: string): Promise<GoogleReviewInfoResponse> {
-    const targetId = restaurantId || this.http.getConfig().restaurantId;
-    if (!targetId || !RESTAURANT_UUID_PATTERN.test(targetId)) {
-      throw new RestorinoApiError(
-        400,
-        'restaurantId (UUID) est requis pour consulter la campagne d’avis Google.',
-        'INVALID_RESTAURANT_ID'
-      );
-    }
-
-    return this.http.request<GoogleReviewInfoResponse>(
-      `/api/public/restaurants/${encodeURIComponent(targetId)}/google-review-info`,
-      { method: 'GET' }
-    );
-  }
-
-  /**
-   * Vérifie si le client connecté est éligible pour réclamer des points pour un avis Google.
-   */
-  public async getGoogleReviewStatus(): Promise<GoogleReviewStatusResponse> {
-    return this.http.request<GoogleReviewStatusResponse>('/api/customers/google-review/status', {
-      method: 'GET',
-      requiresAuth: true
-    });
-  }
-
-  /**
-   * Soumet une réclamation de points pour un avis Google rédigé.
-   * Une clé d'idempotence est générée par défaut pour éviter un double crédit
-   * si la requête est rejouée.
-   */
-  public async claimGoogleReview(data: GoogleReviewClaimRequest, idempotencyKey?: string): Promise<GoogleReviewClaimDTO> {
-    const payload = {
-      reviewerName: data.reviewerName || data.googleReviewerName || '',
-      rating: data.rating ?? data.starRating ?? 5,
-      reviewComment: data.reviewComment || data.commentSnippet,
-      proofImageUrl: data.proofImageUrl
-    };
-    return this.http.request<GoogleReviewClaimDTO>('/api/customers/google-review/claim', {
-      method: 'POST',
-      body: payload,
-      requiresAuth: true,
-      idempotencyKey: idempotencyKey ?? this.http.createIdempotencyKey()
-    });
-  }
-
-  /**
-   * Téléverse une capture d'écran de preuve pour la réclamation d'avis Google (max 5 Mo).
-   */
-  public async uploadGoogleReviewProof(file: File | Blob): Promise<UploadReviewProofResponse> {
-    const formData = new FormData();
-    formData.append('file', file);
-
-    return this.http.request<UploadReviewProofResponse>('/api/customers/google-review/upload-proof', {
-      method: 'POST',
-      body: formData,
-      isFormData: true,
-      requiresAuth: true
-    });
-  }
-}
-
-// ==========================================
-// SOURCE: modules/vitrine.ts
-// ==========================================
-
-export class VitrineModule {
-  constructor(private http: HttpClient) {}
-
-  private resolveIdentifier(override?: string): string {
-    const target = override || this.http.getConfig().restaurantId;
-    if (!target) {
-      throw new RestorinoApiError(
-        400,
-        'restaurantId est requis : fournissez-le à la configuration du client ou à l’appel.',
-        'MISSING_RESTAURANT_ID'
-      );
-    }
-    return target;
-  }
-
-  /**
-   * Identifiant de vitrine (tenant, slug ou restaurant) obligatoire : sans lui
-   * le chemin contient un segment vide et échoue en 404 opaque.
-   */
-  private resolveTenantTarget(override?: string): string {
-    const target = override || this.http.getConfig().tenantId || this.http.getConfig().restaurantId;
-    if (!target) {
-      throw new RestorinoApiError(
-        400,
-        'tenantId (ou restaurantId) est requis pour identifier la vitrine.',
-        'MISSING_TENANT_ID'
-      );
-    }
-    return target;
-  }
-
-  /**
-   * Recherche multicritère de restaurants (proximité GPS, spécialité, ville).
-   */
-  public async search(filter: RestaurantSearchRequest): Promise<Page<RestaurantSearchResponse>> {
-    return this.http.request<Page<RestaurantSearchResponse>>('/api/public/restaurants/search', {
-      method: 'POST',
-      body: filter
-    });
-  }
-
-  /**
-   * Liste des restaurants les plus populaires de la plateforme.
-   */
-  public async getPopular(): Promise<RestaurantSearchResponse[]> {
-    return this.http.request<RestaurantSearchResponse[]>('/api/public/restaurants/popular', {
-      method: 'GET'
-    });
-  }
-
-  /**
-   * Liste des types de cuisine disponibles.
-   */
-  public async getCuisines(): Promise<string[]> {
-    return this.http.request<string[]>('/api/public/restaurants/cuisines', {
-      method: 'GET'
-    });
-  }
-
-  /**
-   * Fiche vitrine complète d'un restaurant (par son UUID ou son sous-domaine).
-   */
-  public async getRestaurant(identifier?: string): Promise<PublicVitrineResponse> {
-    const target = identifier || this.http.getConfig().restaurantId;
-    return this.http.request<PublicVitrineResponse>(`/api/public/restaurants/${encodeURIComponent(target || '')}`, {
-      method: 'GET'
-    });
-  }
-
-  /**
-   * Vérifie si des coordonnées GPS se situent dans la zone de livraison du restaurant.
-   * Le backend attend `latitude` / `longitude` (les noms `lat`/`lng` produisaient un 400).
-   */
-  public async checkDeliveryZone(latitude: number, longitude: number, restaurantId?: string): Promise<DeliveryZoneCheckResponse> {
-    const target = this.resolveIdentifier(restaurantId);
-    return this.http.request<DeliveryZoneCheckResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/delivery-check`, {
-      method: 'GET',
-      params: { latitude, longitude }
-    });
-  }
-
-  /**
-   * Statut d'ouverture temps réel du restaurant.
-   */
-  public async getStatus(restaurantId?: string): Promise<RestaurantStatusResponse> {
-    const target = this.resolveIdentifier(restaurantId);
-    return this.http.request<RestaurantStatusResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/status`, {
-      method: 'GET'
-    });
-  }
-
-  /**
-   * Avis clients publics du restaurant.
-   * Le backend renvoie un objet `{reviews, totalReviews, averageRating, ...}`,
-   * pas une `Page` Spring.
-   */
-  public async getReviews(restaurantId?: string, page = 0, size = 10): Promise<RestaurantReviewsResponse> {
-    const target = this.resolveIdentifier(restaurantId);
-    return this.http.request<RestaurantReviewsResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/reviews`, {
-      method: 'GET',
-      params: { page, size }
-    });
-  }
-
-  /**
-   * Carte / Menu public complet du restaurant.
-   */
-  public async getMenu(restaurantId?: string): Promise<PublicMenuResponse> {
-    const target = this.resolveIdentifier(restaurantId);
-    return this.http.request<PublicMenuResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/menu`, {
-      method: 'GET'
-    });
-  }
-
-  /**
-   * Récupère une catégorie et ses plats par slug SEO (ex: 'burgers').
-   */
-  public async getCategoryBySlug(categorySlug: string, tenantOrSlug?: string): Promise<PublicCategory> {
-    const tenant = this.resolveTenantTarget(tenantOrSlug);
-    return this.http.request<PublicCategory>(`/api/public/menu/${encodeURIComponent(tenant)}/${encodeURIComponent(categorySlug)}`, {
-      method: 'GET'
-    });
-  }
-
-  /**
-   * Récupère la fiche détaillée d'un plat par slug SEO (ex: 'double-cheese-burger').
-   */
-  public async getProductBySlug(categorySlug: string, productSlug: string, tenantOrSlug?: string): Promise<PublicProduct> {
-    const tenant = this.resolveTenantTarget(tenantOrSlug);
-    return this.http.request<PublicProduct>(`/api/public/menu/${encodeURIComponent(tenant)}/${encodeURIComponent(categorySlug)}/${encodeURIComponent(productSlug)}`, {
-      method: 'GET'
-    });
-  }
-
-  /**
-   * Récupère les métadonnées SEO pour l'accueil de la vitrine.
-   */
-  public async getSeoMeta(tenantOrSlug?: string): Promise<SeoMetaTagsResponse> {
-    const tenant = this.resolveTenantTarget(tenantOrSlug);
-    return this.http.request<SeoMetaTagsResponse>(`/api/public/seo/${encodeURIComponent(tenant)}/meta`, {
-      method: 'GET'
-    });
-  }
-
-  /**
-   * Métadonnées SEO d'une catégorie du menu (par slug).
-   */
-  public async getCategorySeoMeta(categorySlug: string, tenantOrSlug?: string): Promise<SeoMetaTagsResponse> {
-    const tenant = this.resolveTenantTarget(tenantOrSlug);
-    return this.http.request<SeoMetaTagsResponse>(`/api/public/seo/${encodeURIComponent(tenant)}/meta/category/${encodeURIComponent(categorySlug)}`, {
-      method: 'GET'
-    });
-  }
-
-  /**
-   * Métadonnées SEO d'un produit du menu (par slug).
-   */
-  public async getProductSeoMeta(productSlug: string, tenantOrSlug?: string): Promise<SeoMetaTagsResponse> {
-    const tenant = this.resolveTenantTarget(tenantOrSlug);
-    return this.http.request<SeoMetaTagsResponse>(`/api/public/seo/${encodeURIComponent(tenant)}/meta/product/${encodeURIComponent(productSlug)}`, {
-      method: 'GET'
-    });
-  }
-
-  /**
-   * Récupère les témoignages validés par sous-domaine vitrine.
-   */
-  public async getTestimonialsBySubdomain(subdomain: string, page = 0, size = 10): Promise<Page<TestimonialResponse>> {
-    return this.http.request<Page<TestimonialResponse>>(`/api/public/testimonials/subdomain/${encodeURIComponent(subdomain)}`, {
-      method: 'GET',
-      params: { page, size }
-    });
-  }
-
-  /**
-   * Récupère les témoignages validés par identifiant UUID du restaurant.
-   * Le backend renvoie une `Page` Spring, pas un tableau.
-   */
-  public async getTestimonials(restaurantId?: string, page = 0, size = 10): Promise<Page<TestimonialResponse>> {
-    const target = this.resolveIdentifier(restaurantId);
-    return this.http.request<Page<TestimonialResponse>>(`/api/public/testimonials/${encodeURIComponent(target)}`, {
-      method: 'GET',
-      params: { page, size }
-    });
-  }
-
-  /**
-   * Récupère la configuration vitrine publique publiée (GET /api/vitrine/{tenantIdOrSubdomain}/public).
-   * Endpoint public direct, sans clé API ni session.
-   */
-  public async getPublicConfig(tenantIdOrSubdomain?: string): Promise<VitrineConfigResponse> {
-    const target = this.resolveTenantTarget(tenantIdOrSubdomain);
-    return this.http.request<VitrineConfigResponse>(`/api/vitrine/${encodeURIComponent(target)}/public`, {
-      method: 'GET'
-    });
-  }
-
-  /**
-   * Résout un nom de domaine ou sous-domaine vers son tenantId.
-   * Le backend répond 404 pour un domaine inconnu : on le traduit en
-   * `{ found: false }` plutôt que de lever une exception.
-   */
-  public async resolveCustomDomain(domain: string): Promise<DomainResolutionResponse> {
-    try {
-      return await this.http.request<DomainResolutionResponse>('/api/vitrine/resolve-domain', {
-        method: 'GET',
-        params: { domain }
-      });
-    } catch (err) {
-      if (err instanceof RestorinoApiError && err.status === 404) {
-        return { found: false, domain };
-      }
-      throw err;
-    }
-  }
-
-  /**
-   * Récupère le bundle JSON-LD Schema.org (@graph) officiel du site vitrine pour Google Rich Results.
-   */
-  public async getSchemaOrg(tenantIdOrSubdomain?: string): Promise<Record<string, any>> {
-    const target = this.resolveTenantTarget(tenantIdOrSubdomain);
-    return this.http.request<Record<string, any>>(`/api/vitrine/${encodeURIComponent(target)}/schema.json`, {
-      method: 'GET'
-    });
-  }
-}
-
-// ==========================================
-// SOURCE: modules/orders.ts
-// ==========================================
-
-export class OrdersModule {
-  constructor(private http: HttpClient) {}
-
-  /**
-   * Un `restaurantId` vide produit une URL `//orders` et un 404 opaque.
-   */
-  private resolveRestaurantId(override?: string): string {
-    const target = override || this.http.getConfig().restaurantId;
-    if (!target) {
-      throw new RestorinoApiError(
-        400,
-        'restaurantId est requis : fournissez-le à la configuration du client ou à l’appel.',
-        'MISSING_RESTAURANT_ID'
-      );
-    }
-    return target;
-  }
-
-  private generateIdempotencyKey(): string {
-    return this.http.createIdempotencyKey();
-  }
-
-  /**
-   * Passage d'une commande publique depuis la vitrine.
-   */
-  public async placeOrder(order: VitrineOrderRequest, restaurantId?: string): Promise<OrderResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
-    // `idempotencyKey` est un détail de transport : il ne part pas dans le corps.
-    const { idempotencyKey, ...payload } = order;
-
-    return this.http.request<OrderResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}/orders`,
-      {
-        method: 'POST',
-        body: payload,
-        // Rejouer une création de commande sans clé peut la dupliquer.
-        idempotencyKey: idempotencyKey ?? this.generateIdempotencyKey()
-      }
-    );
-  }
-
-  /**
-   * Estimation des frais et délais de livraison.
-   *
-   * L'API attend `{ latitude, longitude, address }`. L'ancienne forme
-   * `CustomerLocation` (`street`) reste acceptée et convertie.
-   */
-  public async estimateDelivery(
-    location: EstimateDeliveryRequest | CustomerLocation,
-    restaurantId?: string
-  ): Promise<DeliveryEstimateResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
-    return this.http.request<DeliveryEstimateResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}/orders/estimate-delivery`,
-      { method: 'POST', body: this.toEstimateRequest(location) }
-    );
-  }
-
-  private toEstimateRequest(location: EstimateDeliveryRequest | CustomerLocation): EstimateDeliveryRequest {
-    const legacy = location as CustomerLocation & { street?: string };
-    const address = (location as EstimateDeliveryRequest).address || legacy.street || '';
-
-    if (!address || address.trim().length < 10) {
-      throw new RestorinoApiError(
-        400,
-        'Une adresse complète (10 caractères minimum) est requise pour estimer la livraison.',
-        'MISSING_ADDRESS'
-      );
-    }
-
-    return {
-      latitude: legacy.latitude,
-      longitude: legacy.longitude,
-      address,
-      preferredTime: (location as EstimateDeliveryRequest).preferredTime,
-      orderValue: (location as EstimateDeliveryRequest).orderValue
-    };
-  }
-
-  /**
-   * Suivi public d'une commande par son ID avec vérification 2 facteurs (anti-IDOR: email + phone).
-   */
-  public async trackOrder(
-    orderId: string,
-    verification: OrderTrackingVerification,
-    restaurantId?: string
-  ): Promise<OrderTrackingResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
-    return this.http.request<OrderTrackingResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}/orders/${encodeURIComponent(orderId)}/track`,
-      {
-        method: 'GET',
-        params: {
-          customerEmail: verification.customerEmail,
-          customerPhone: verification.customerPhone
-        }
-      }
-    );
-  }
-
-  /**
-   * Annulation de commande par le client avec vérification 2 facteurs (anti-IDOR: email + phone).
-   */
-  public async cancelOrder(
-    orderId: string,
-    verification: CancelOrderRequest,
-    restaurantId?: string
-  ): Promise<OrderResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
-    return this.http.request<OrderResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}/orders/${encodeURIComponent(orderId)}/cancel`,
-      {
-        method: 'POST',
-        params: {
-          customerEmail: verification.customerEmail,
-          customerPhone: verification.customerPhone,
-          reason: verification.reason
-        }
-      }
-    );
-  }
-
-  /**
-   * Suivi one-click via token signé (lien SMS/email).
-   */
-  public async trackOrderByToken(token: string, restaurantId?: string): Promise<OrderTrackingResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
-    return this.http.request<OrderTrackingResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}/orders/track-link`,
-      { method: 'GET', params: { token } }
-    );
-  }
-
-  /**
-   * Menu du restaurant pour la page de commande.
-   */
-  public async getOrderingMenu(restaurantId?: string): Promise<PublicMenuResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
-    return this.http.request<PublicMenuResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}/orders/menu`,
-      { method: 'GET' }
-    );
-  }
-
-  /**
-   * Paramètres publics du restaurant (taxe, couleurs, devise, logo).
-   */
-  public async getSettings(restaurantId?: string): Promise<PublicRestaurantSettingsResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
-    return this.http.request<PublicRestaurantSettingsResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}/orders/settings`,
-      { method: 'GET' }
-    );
-  }
-
-  /**
-   * Réservation de table publique en ligne.
-   */
-  public async createReservation(
-    reservation: CreateReservationRequest,
-    restaurantId?: string
-  ): Promise<ReservationResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
-    return this.http.request<ReservationResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}/orders/reservations`,
-      {
-        method: 'POST',
-        body: reservation,
-        idempotencyKey: this.generateIdempotencyKey()
-      }
-    );
-  }
-
-  /**
-   * Suivi d'une réservation de table par son numéro (email + phone).
-   */
-  public async trackReservation(
-    reservationNumber: string,
-    verification: ReservationTrackingVerification,
-    restaurantId?: string
-  ): Promise<ReservationResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
-    return this.http.request<ReservationResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}/orders/reservations/${encodeURIComponent(reservationNumber)}/track`,
-      {
-        method: 'GET',
-        params: {
-          customerEmail: verification.customerEmail,
-          customerPhone: verification.customerPhone
-        }
-      }
-    );
-  }
-
-  /**
-   * Annulation d'une réservation de table par le client (email + phone).
-   */
-  public async cancelReservation(
-    reservationNumber: string,
-    verification: CancelReservationRequest,
-    restaurantId?: string
-  ): Promise<ReservationResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
-    return this.http.request<ReservationResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}/orders/reservations/${encodeURIComponent(reservationNumber)}/cancel`,
-      {
-        method: 'POST',
-        params: {
-          customerEmail: verification.customerEmail,
-          customerPhone: verification.customerPhone,
-          reason: verification.reason
-        }
-      }
-    );
-  }
-
-  /**
-   * Surveille l'avancement d'une commande (polling avec arrêt automatique).
-   *
-   * Le backend n'expose pas `isDelivered` : l'arrêt se fait sur le statut réel.
-   * `PENDING_VERIFICATION` (paiement cash à confirmer) est un état d'attente
-   * légitime, pas un état terminal.
-   */
-  public watchOrder(
-    orderId: string,
-    verification: OrderTrackingVerification,
-    callback: (status: OrderTrackingResponse) => void,
-    options: {
-      intervalMs?: number;
-      onError?: (err: Error) => void;
-      restaurantId?: string;
-      /** Durée maximale de surveillance (défaut : 30 min). */
-      maxDurationMs?: number;
-      /** Nombre d'erreurs consécutives avant abandon (défaut : 5). */
-      maxConsecutiveErrors?: number;
-      /** Sous Node, ne pas retenir la boucle d'événements (défaut : false). */
-      unrefTimers?: boolean;
-    } = {}
-  ): () => void {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let consecutiveErrors = 0;
-    const interval = Math.max(options.intervalMs ?? 5000, 50);
-    const maxDuration = options.maxDurationMs ?? 30 * 60 * 1000;
-    const maxErrors = Math.max(1, options.maxConsecutiveErrors ?? 5);
-    const startedAt = Date.now();
-    const terminalStatuses: OrderStatus[] = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUSED', 'REFUNDED'];
-
-    const schedule = (delayMs: number): void => {
-      timer = setTimeout(poll, delayMs);
-      // Sous Node, un timer armé retient la boucle d'événements : sans unref,
-      // un script qui surveille une commande ne se termine jamais.
-      if (options.unrefTimers) {
-        (timer as unknown as { unref?: () => void }).unref?.();
-      }
-    };
-
-    const poll = async () => {
-      if (stopped) return;
-      try {
-        const tracking = await this.trackOrder(orderId, verification, options.restaurantId);
-        if (stopped) return;
-        consecutiveErrors = 0;
-        callback(tracking);
-        if (terminalStatuses.includes(tracking.status)) {
-          return;
-        }
-      } catch (err: any) {
-        consecutiveErrors++;
-        if (!stopped && options.onError) {
-          options.onError(err instanceof Error ? err : new Error(String(err)));
-        }
-        // Abandonner après N échecs : continuer ne fait que marteler un
-        // endpoint protégé par rate limiting.
-        if (stopped || consecutiveErrors >= maxErrors) {
-          return;
-        }
-      }
-      // Borne la durée totale : sans elle, un statut jamais terminal fait
-      // tourner le polling indéfiniment (batterie, réseau, quota).
-      if (!stopped && Date.now() - startedAt < maxDuration) {
-        schedule(interval);
-      }
-    };
-
-    schedule(0);
-    return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-    };
-  }
-}
-
-// ==========================================
 // SOURCE: modules/delivery.ts
 // ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+
 
 export class DeliveryModule {
   constructor(private http: HttpClient) {}
@@ -3824,52 +3574,12 @@ export class DeliveryModule {
 }
 
 // ==========================================
-// SOURCE: modules/tables.ts
-// ==========================================
-
-const TABLE_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-export class TablesModule {
-  constructor(private http: HttpClient) {}
-
-  private resolveRestaurantId(override?: string): string {
-    const target = override || this.http.getConfig().restaurantId;
-    if (!target) {
-      throw new RestorinoApiError(
-        400,
-        'restaurantId est requis : fournissez-le à la configuration du client ou à l’appel.',
-        'MISSING_RESTAURANT_ID'
-      );
-    }
-    return target;
-  }
-
-  /**
-   * Récupère les informations d'une table scannée par QR Code (Dine-in).
-   *
-   * Le backend attend un UUID : passer un numéro de table produisait un 400
-   * sans corps de réponse impossible à diagnostiquer côté client.
-   */
-  public async getTableInfo(tableId: string, restaurantId?: string): Promise<PublicTableResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
-    if (!TABLE_UUID_PATTERN.test(tableId)) {
-      throw new RestorinoApiError(
-        400,
-        'tableId doit être un UUID (le numéro affiché sur la table ne suffit pas).',
-        'INVALID_TABLE_ID'
-      );
-    }
-
-    return this.http.request<PublicTableResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}/tables/${encodeURIComponent(tableId)}`,
-      { method: 'GET' }
-    );
-  }
-}
-
-// ==========================================
 // SOURCE: modules/live-agent.ts
 // ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+
 
 /** Cadres de contrôle : jamais des actions, même si leur message contient
  *  `ACTION_…` (ex. `{"type":"ERROR","message":"ACTION_EXPIRED"}`). */
@@ -3879,7 +3589,8 @@ const NON_ACTION_FRAMES = new Set([
   'TRANSCRIPT',
   'STATUS',
   'INTERRUPTED',
-  'SESSION_ENDED'
+  'SESSION_ENDED',
+  'TTS_UNAVAILABLE'
 ]);
 
 function isRecord(value: unknown): value is Record<string, any> {
@@ -4018,6 +3729,9 @@ export class LiveAgentSession {
       };
 
       this.ws.onmessage = (event: MessageEvent) => {
+        // Un cadre en vol après `disconnect()` ne doit pas ressusciter
+        // l'état (`SPEAKING` après `DISCONNECTED`).
+        if (this.closed) return;
         if (typeof event.data === 'string') {
           try {
             const data = JSON.parse(event.data);
@@ -4048,10 +3762,22 @@ export class LiveAgentSession {
               this.emit('interrupted');
               this.updateStatus('INTERRUPTED');
             } else if (data.type === 'SESSION_ENDED') {
-              const reason = typeof data.reason === 'string' ? data.reason : undefined;
+              // Le handler serveur envoie `message` (et non `reason`)
+              // (`LiveAgentWebSocketHandler` : event.put("message", reason)).
+              const reason =
+                typeof data.message === 'string'
+                  ? data.message
+                  : (typeof data.reason === 'string' ? data.reason : undefined);
               if (this.config.onSessionEnded) this.config.onSessionEnded(reason);
               this.emit('sessionEnded', reason);
               this.updateStatus('DISCONNECTED');
+            } else if (data.type === 'TTS_UNAVAILABLE') {
+              // Le serveur bascule en réponse texte seule quand la voix
+              // neuronale est indisponible : sans ce signal, le client attend
+              // une piste audio qui ne viendra jamais.
+              const err = new Error(String(data.message || 'neural_voice_unavailable'));
+              if (this.config.onTtsUnavailable) this.config.onTtsUnavailable(err);
+              this.emit('ttsUnavailable', err);
             } else if (data.type === 'ERROR' || data.error) {
               // Les erreurs serveur (`{"error":"SESSION_GRANT_REQUIRED"}`) n'ont
               // ni `type` ni `action` : sans cette branche elles étaient ignorées.
@@ -4105,14 +3831,23 @@ export class LiveAgentSession {
       };
 
       this.ws.onclose = (event: CloseEvent) => {
-        if (!this.closed && event && event.code === 4001) {
-          const reason = event.reason || undefined;
+        const code = typeof event?.code === 'number' ? event.code : 1006;
+        const reason =
+          typeof event?.reason === 'string' && event.reason.length > 0 ? event.reason : undefined;
+        const info: LiveAgentCloseInfo = { code, reason };
+
+        // 4001 = fin de session décidée par le serveur (durée max, inactivité).
+        if (!this.closed && code === 4001) {
           if (this.config.onSessionEnded) this.config.onSessionEnded(reason);
           this.emit('sessionEnded', reason);
         }
         this.updateStatus('DISCONNECTED');
-        if (this.config.onClose) this.config.onClose();
-        this.emit('close');
+        if (this.config.onClose) this.config.onClose(info);
+        this.emit('close', info);
+        // Session terminée : plus aucun événement ne sera émis. Conserver les
+        // abonnements retenait toutes les fermetures (et leurs contextes)
+        // jusqu'à la fin de vie de la page.
+        this.listeners.clear();
         this.ws = null;
       };
     } catch (e: any) {
@@ -4142,8 +3877,10 @@ export class LiveAgentSession {
    * Envoie une invite textuelle à l'agent vocal.
    */
   public sendText(text: string): void {
-    this.updateStatus('THINKING');
+    // Envoyer d'abord : si le socket est fermé, `sendJson` lève et l'état
+    // reste celui d'avant au lieu d'afficher `THINKING` pour rien.
     this.sendJson({ type: 'TEXT', text });
+    this.updateStatus('THINKING');
   }
 
   /**
@@ -4313,7 +4050,12 @@ export class LiveAgentModule {
       const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
       const wsProtocol = origin.startsWith('https') ? 'wss' : 'ws';
       const host = origin.replace(/^https?:\/\//, '').replace(/\/+$/, '');
-      const path = base.replace(/^\/+/, '').replace(/\/+$/, '');
+      const path = base
+        .replace(/^\/+/, '')
+        .replace(/\/+$/, '')
+        // Un proxy Next.js expose un préfixe de chemin : le socket est monté
+        // sur le chemin public dédié, jamais sous le préfixe de l'API HTTP.
+        .replace(/\/(api|ws)$/i, '');
       return `${wsProtocol}://${host}${path ? `/${path}` : ''}`;
     }
 
@@ -4321,6 +4063,7 @@ export class LiveAgentModule {
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.search = '';
     url.hash = '';
+    url.pathname = url.pathname.replace(/\/(api|ws)$/i, '').replace(/\/+$/, '');
     return url.toString().replace(/\/+$/, '');
   }
 
@@ -4348,9 +4091,1135 @@ export class LiveAgentModule {
 }
 
 // ==========================================
+// SOURCE: modules/loyalty.ts
+// ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+
+
+const RESTAURANT_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export class LoyaltyModule {
+  constructor(private http: HttpClient) {}
+
+  /**
+   * Récupère le statut fidélité (solde de points, palier courant et progression).
+   */
+  public async getStatus(): Promise<CustomerLoyalty> {
+    return this.http.request<CustomerLoyalty>('/api/customers/loyalty', {
+      method: 'GET',
+      requiresAuth: true
+    });
+  }
+
+  /**
+   * Récupère la liste des récompenses échangeables.
+   */
+  public async getRewards(): Promise<LoyaltyReward[]> {
+    return this.http.request<LoyaltyReward[]>('/api/customers/loyalty/rewards', {
+      method: 'GET',
+      requiresAuth: true
+    });
+  }
+
+  /**
+   * Échange des points contre une récompense.
+   *
+   * `Idempotency-Key` : le backend marque l'endpoint `@Idempotent`, mais
+   * n'applique la garde que si l'en-tête est présent. Une clé est donc générée
+   * par défaut (et reste stable à travers les réessais internes) ; l'appelant
+   * peut fournir la sienne pour rendre un réessai applicatif sûr.
+   */
+  public async redeemReward(rewardId: string, idempotencyKey?: string): Promise<RedemptionResult> {
+    return this.http.request<RedemptionResult>(`/api/customers/loyalty/rewards/${encodeURIComponent(rewardId)}/redeem`, {
+      method: 'POST',
+      requiresAuth: true,
+      idempotencyKey: idempotencyKey ?? this.http.createIdempotencyKey()
+    });
+  }
+
+  /**
+   * Récupère les informations publiques de la campagne d'avis Google du restaurant.
+   * Le paramètre de chemin doit être un UUID (un slug produit un 400).
+   */
+  public async getGoogleReviewInfo(restaurantId?: string): Promise<GoogleReviewInfoResponse> {
+    const targetId = restaurantId || this.http.getConfig().restaurantId;
+    if (!targetId || !RESTAURANT_UUID_PATTERN.test(targetId)) {
+      throw new RestorinoApiError(
+        400,
+        'restaurantId (UUID) est requis pour consulter la campagne d’avis Google.',
+        'INVALID_RESTAURANT_ID'
+      );
+    }
+
+    return this.http.request<GoogleReviewInfoResponse>(
+      `/api/public/restaurants/${encodeURIComponent(targetId)}/google-review-info`,
+      { method: 'GET' }
+    );
+  }
+
+  /**
+   * Vérifie si le client connecté est éligible pour réclamer des points pour un avis Google.
+   */
+  public async getGoogleReviewStatus(): Promise<GoogleReviewStatusResponse> {
+    return this.http.request<GoogleReviewStatusResponse>('/api/customers/google-review/status', {
+      method: 'GET',
+      requiresAuth: true
+    });
+  }
+
+  /**
+   * Soumet une réclamation de points pour un avis Google rédigé.
+   * Une clé d'idempotence est générée par défaut pour éviter un double crédit
+   * si la requête est rejouée.
+   */
+  public async claimGoogleReview(data: GoogleReviewClaimRequest, idempotencyKey?: string): Promise<GoogleReviewClaimDTO> {
+    // `reviewerName` est `@NotBlank` côté backend : une chaîne vide n'est pas
+    // « absente », elle produit un 400. On laisse donc le serveur refuser un
+    // appel incomplet au lieu de fabriquer une valeur de repli qui échoue.
+    const payload: GoogleReviewClaimRequest = {
+      reviewerName: data.reviewerName,
+      rating: data.rating,
+      reviewComment: data.reviewComment,
+      proofImageUrl: data.proofImageUrl
+    };
+    return this.http.request<GoogleReviewClaimDTO>('/api/customers/google-review/claim', {
+      method: 'POST',
+      body: payload,
+      requiresAuth: true,
+      idempotencyKey: idempotencyKey ?? this.http.createIdempotencyKey()
+    });
+  }
+
+  /**
+   * Téléverse une capture d'écran de preuve pour la réclamation d'avis Google (max 5 Mo).
+   */
+  public async uploadGoogleReviewProof(file: File | Blob): Promise<UploadReviewProofResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    return this.http.request<UploadReviewProofResponse>('/api/customers/google-review/upload-proof', {
+      method: 'POST',
+      body: formData,
+      isFormData: true,
+      requiresAuth: true
+    });
+  }
+}
+
+// ==========================================
+// SOURCE: modules/orders.ts
+// ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+
+
+
+export class OrdersModule {
+  constructor(private http: HttpClient) {}
+
+  /**
+   * Un `restaurantId` vide produit une URL `//orders` et un 404 opaque.
+   */
+  private resolveRestaurantId(override?: string): string {
+    const target = override || this.http.getConfig().restaurantId;
+    if (!target) {
+      throw new RestorinoApiError(
+        400,
+        'restaurantId est requis : fournissez-le à la configuration du client ou à l’appel.',
+        'MISSING_RESTAURANT_ID'
+      );
+    }
+    return target;
+  }
+
+  private generateIdempotencyKey(): string {
+    return this.http.createIdempotencyKey();
+  }
+
+  /**
+   * Passage d'une commande publique depuis la vitrine.
+   */
+  public async placeOrder(order: VitrineOrderRequest, restaurantId?: string): Promise<OrderResponse> {
+    const target = this.resolveRestaurantId(restaurantId);
+    // `idempotencyKey` est un détail de transport : il ne part pas dans le corps.
+    const { idempotencyKey, ...payload } = order;
+
+    return this.http.request<OrderResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders`,
+      {
+        method: 'POST',
+        body: payload,
+        // Rejouer une création de commande sans clé peut la dupliquer.
+        idempotencyKey: idempotencyKey ?? this.generateIdempotencyKey()
+      }
+    );
+  }
+
+  /**
+   * Estimation des frais et délais de livraison.
+   *
+   * L'API attend `{ latitude, longitude, address }`. L'ancienne forme
+   * `CustomerLocation` (`street`) reste acceptée et convertie.
+   */
+  public async estimateDelivery(
+    location: EstimateDeliveryRequest | CustomerLocation,
+    restaurantId?: string
+  ): Promise<DeliveryEstimateResponse> {
+    const target = this.resolveRestaurantId(restaurantId);
+    return this.http.request<DeliveryEstimateResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/estimate-delivery`,
+      { method: 'POST', body: this.toEstimateRequest(location) }
+    );
+  }
+
+  private toEstimateRequest(location: EstimateDeliveryRequest | CustomerLocation): EstimateDeliveryRequest {
+    const legacy = location as CustomerLocation & { street?: string };
+    const address = (location as EstimateDeliveryRequest).address || legacy.street || '';
+
+    if (!address || address.trim().length < 10) {
+      throw new RestorinoApiError(
+        400,
+        'Une adresse complète (10 caractères minimum) est requise pour estimer la livraison.',
+        'MISSING_ADDRESS'
+      );
+    }
+
+    return {
+      latitude: legacy.latitude,
+      longitude: legacy.longitude,
+      address,
+      preferredTime: (location as EstimateDeliveryRequest).preferredTime,
+      orderValue: (location as EstimateDeliveryRequest).orderValue
+    };
+  }
+
+  /**
+   * Suivi public d'une commande par son ID ou son numéro.
+   *
+   * Authentification par le cookie client `customer_token` : le backend
+   * n'accepte plus de double facteur email + téléphone (ces paramètres étaient
+   * ignorés, ce qui rendait le suivi invité définitivement 401). `requiresAuth`
+   * permet au transport de rafraîchir la session sur 401.
+   */
+  public async trackOrder(
+    orderId: string,
+    options: TrackOrderOptions = {}
+  ): Promise<OrderTrackingResponse> {
+    const target = this.resolveRestaurantId(options.restaurantId);
+    return this.http.request<OrderTrackingResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/${encodeURIComponent(orderId)}/track`,
+      { method: 'GET', requiresAuth: true }
+    );
+  }
+
+  /**
+   * Annulation de commande par le client authentifié (cookie `customer_token`).
+   */
+  public async cancelOrder(
+    orderId: string,
+    options: CancelOrderOptions = {}
+  ): Promise<OrderResponse> {
+    const target = this.resolveRestaurantId(options.restaurantId);
+    return this.http.request<OrderResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/${encodeURIComponent(orderId)}/cancel`,
+      {
+        method: 'POST',
+        requiresAuth: true,
+        params: options.reason ? { reason: options.reason } : undefined
+      }
+    );
+  }
+
+  /**
+   * Suivi one-click via token signé (lien SMS/email).
+   */
+  public async trackOrderByToken(token: string, restaurantId?: string): Promise<OrderTrackingResponse> {
+    const target = this.resolveRestaurantId(restaurantId);
+    return this.http.request<OrderTrackingResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/track-link`,
+      { method: 'GET', params: { token } }
+    );
+  }
+
+  /**
+   * Menu du restaurant pour la page de commande.
+   * `locale` (`fr`|`en`|`ar`) doit être publiée, sinon 404 `LOCALE_NOT_PUBLISHED`.
+   */
+  public async getOrderingMenu(restaurantId?: string, locale?: 'fr' | 'en' | 'ar'): Promise<PublicMenuResponse> {
+    const target = this.resolveRestaurantId(restaurantId);
+    return this.http.request<PublicMenuResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/menu`,
+      { method: 'GET', params: locale ? { locale } : undefined }
+    );
+  }
+
+  /**
+   * Met un panier en cours de côté (abandon de checkout) et renvoie un
+   * `recoveryToken` pour le restaurer plus tard.
+   */
+  public async stageCart(cart: StageCartRequest, restaurantId?: string): Promise<StagedCartResponse> {
+    // Le backend exige au moins un contact pour pouvoir restaurer le panier :
+    // le type les laisse optionnels, mais l'appel sans contact échoue toujours.
+    if (!cart || (!cart.customerEmail && !cart.customerPhone)) {
+      throw new RestorinoApiError(
+        400,
+        'customerEmail ou customerPhone est requis pour mettre un panier de côté.',
+        'MISSING_CONTACT'
+      );
+    }
+    const target = this.resolveRestaurantId(restaurantId);
+    return this.http.request<StagedCartResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/cart/stage`,
+      { method: 'POST', body: cart }
+    );
+  }
+
+  /**
+   * Restaure un panier mis de côté à partir de son `recoveryToken`.
+   */
+  public async restoreCart(recoveryToken: string, restaurantId?: string): Promise<StagedCartResponse> {
+    const target = this.resolveRestaurantId(restaurantId);
+    if (!recoveryToken) {
+      throw new RestorinoApiError(400, 'recoveryToken est requis.', 'MISSING_RECOVERY_TOKEN');
+    }
+    return this.http.request<StagedCartResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/cart/restore`,
+      { method: 'GET', params: { token: recoveryToken } }
+    );
+  }
+
+  /**
+   * Paramètres publics du restaurant (taxe, couleurs, devise, logo).
+   */
+  public async getSettings(restaurantId?: string): Promise<PublicRestaurantSettingsResponse> {
+    const target = this.resolveRestaurantId(restaurantId);
+    return this.http.request<PublicRestaurantSettingsResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/settings`,
+      { method: 'GET' }
+    );
+  }
+
+  /**
+   * Réservation de table publique en ligne.
+   */
+  public async createReservation(
+    reservation: CreateReservationRequest,
+    restaurantId?: string
+  ): Promise<ReservationResponse> {
+    const target = this.resolveRestaurantId(restaurantId);
+    return this.http.request<ReservationResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/reservations`,
+      {
+        method: 'POST',
+        body: reservation,
+        idempotencyKey: this.generateIdempotencyKey()
+      }
+    );
+  }
+
+  /**
+   * Suivi d'une réservation de table par son numéro (email + phone).
+   */
+  public async trackReservation(
+    reservationNumber: string,
+    verification: ReservationTrackingVerification,
+    restaurantId?: string
+  ): Promise<ReservationResponse> {
+    const target = this.resolveRestaurantId(restaurantId);
+    return this.http.request<ReservationResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/reservations/${encodeURIComponent(reservationNumber)}/track`,
+      {
+        method: 'GET',
+        params: {
+          customerEmail: verification.customerEmail,
+          customerPhone: verification.customerPhone
+        }
+      }
+    );
+  }
+
+  /**
+   * Annulation d'une réservation de table par le client (email + phone).
+   */
+  public async cancelReservation(
+    reservationNumber: string,
+    verification: CancelReservationRequest,
+    restaurantId?: string
+  ): Promise<ReservationResponse> {
+    const target = this.resolveRestaurantId(restaurantId);
+    return this.http.request<ReservationResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/reservations/${encodeURIComponent(reservationNumber)}/cancel`,
+      {
+        method: 'POST',
+        params: {
+          customerEmail: verification.customerEmail,
+          customerPhone: verification.customerPhone,
+          reason: verification.reason
+        }
+      }
+    );
+  }
+
+  /**
+   * Surveille l'avancement d'une commande (polling avec arrêt automatique).
+   *
+   * Le backend n'expose pas `isDelivered` : l'arrêt se fait sur le statut réel.
+   * `PENDING_VERIFICATION` (paiement cash à confirmer) est un état d'attente
+   * légitime, pas un état terminal.
+   */
+  public watchOrder(
+    orderId: string,
+    callback: (status: OrderTrackingResponse) => void,
+    options: {
+      intervalMs?: number;
+      onError?: (err: Error) => void;
+      restaurantId?: string;
+      /** Durée maximale de surveillance (défaut : 30 min). */
+      maxDurationMs?: number;
+      /** Nombre d'erreurs consécutives avant abandon (défaut : 5). */
+      maxConsecutiveErrors?: number;
+      /** Sous Node, ne pas retenir la boucle d'événements (défaut : false). */
+      unrefTimers?: boolean;
+    } = {}
+  ): () => void {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let consecutiveErrors = 0;
+    const interval = Math.max(options.intervalMs ?? 5000, 50);
+    const maxDuration = options.maxDurationMs ?? 30 * 60 * 1000;
+    const maxErrors = Math.max(1, options.maxConsecutiveErrors ?? 5);
+    const startedAt = Date.now();
+    const terminalStatuses: OrderStatus[] = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUSED', 'REFUNDED'];
+
+    const schedule = (delayMs: number): void => {
+      timer = setTimeout(poll, delayMs);
+      // Sous Node, un timer armé retient la boucle d'événements : sans unref,
+      // un script qui surveille une commande ne se termine jamais.
+      if (options.unrefTimers) {
+        (timer as unknown as { unref?: () => void }).unref?.();
+      }
+    };
+
+    const poll = async () => {
+      if (stopped) return;
+      try {
+        const tracking = await this.trackOrder(orderId, { restaurantId: options.restaurantId });
+        if (stopped) return;
+        consecutiveErrors = 0;
+        callback(tracking);
+        if (terminalStatuses.includes(tracking.status)) {
+          return;
+        }
+      } catch (err: any) {
+        consecutiveErrors++;
+        if (!stopped && options.onError) {
+          options.onError(err instanceof Error ? err : new Error(String(err)));
+        }
+        // Abandonner après N échecs : continuer ne fait que marteler un
+        // endpoint protégé par rate limiting.
+        if (stopped || consecutiveErrors >= maxErrors) {
+          return;
+        }
+      }
+      // Borne la durée totale : sans elle, un statut jamais terminal fait
+      // tourner le polling indéfiniment (batterie, réseau, quota).
+      if (!stopped && Date.now() - startedAt < maxDuration) {
+        schedule(interval);
+      }
+    };
+
+    schedule(0);
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }
+}
+
+// ==========================================
+// SOURCE: modules/tables.ts
+// ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+
+
+const TABLE_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export class TablesModule {
+  constructor(private http: HttpClient) {}
+
+  private resolveRestaurantId(override?: string): string {
+    const target = override || this.http.getConfig().restaurantId;
+    if (!target) {
+      throw new RestorinoApiError(
+        400,
+        'restaurantId est requis : fournissez-le à la configuration du client ou à l’appel.',
+        'MISSING_RESTAURANT_ID'
+      );
+    }
+    return target;
+  }
+
+  /**
+   * Récupère les informations d'une table scannée par QR Code (Dine-in).
+   *
+   * Le backend attend un UUID : passer un numéro de table produisait un 400
+   * sans corps de réponse impossible à diagnostiquer côté client.
+   */
+  public async getTableInfo(tableId: string, restaurantId?: string): Promise<PublicTableResponse> {
+    const target = this.resolveRestaurantId(restaurantId);
+    if (!TABLE_UUID_PATTERN.test(tableId)) {
+      throw new RestorinoApiError(
+        400,
+        'tableId doit être un UUID (le numéro affiché sur la table ne suffit pas).',
+        'INVALID_TABLE_ID'
+      );
+    }
+
+    return this.http.request<PublicTableResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/tables/${encodeURIComponent(tableId)}`,
+      { method: 'GET' }
+    );
+  }
+}
+
+// ==========================================
+// SOURCE: modules/vitrine.ts
+// ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+
+
+
+
+export class VitrineModule {
+  constructor(private http: HttpClient) {}
+
+  private static readonly UUID_PATTERN =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+  private resolveIdentifier(override?: string): string {
+    const target = override || this.http.getConfig().restaurantId;
+    if (!target) {
+      throw new RestorinoApiError(
+        400,
+        'restaurantId est requis : fournissez-le à la configuration du client ou à l’appel.',
+        'MISSING_RESTAURANT_ID'
+      );
+    }
+    return target;
+  }
+
+  /**
+   * Identifiant de vitrine (tenant, slug ou restaurant) obligatoire : sans lui
+   * le chemin contient un segment vide et échoue en 404 opaque.
+   */
+  private resolveTenantTarget(override?: string): string {
+    const target = override || this.http.getConfig().tenantId || this.http.getConfig().restaurantId;
+    if (!target) {
+      throw new RestorinoApiError(
+        400,
+        'tenantId (ou restaurantId) est requis pour identifier la vitrine.',
+        'MISSING_TENANT_ID'
+      );
+    }
+    return target;
+  }
+
+  /**
+   * `/reviews` and `/testimonials/{id}` parse the identifier as a UUID and fail
+   * (HTTP 500/400) on a slug that every sibling method accepts. Resolve a slug
+   * through the public restaurant payload so the whole module takes the same
+   * identifier.
+   */
+  private async resolveRestaurantUuid(identifier?: string): Promise<string> {
+    const target = this.resolveIdentifier(identifier);
+    if (VitrineModule.UUID_PATTERN.test(target)) return target;
+
+    const config = await this.http.request<PublicVitrineResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}`,
+      { method: 'GET' }
+    );
+    const restaurantId = config?.restaurantId;
+    if (!restaurantId || !VitrineModule.UUID_PATTERN.test(restaurantId)) {
+      throw new RestorinoApiError(
+        404,
+        'Restaurant introuvable : impossible de résoudre cet identifiant en UUID.',
+        'RESTAURANT_NOT_FOUND'
+      );
+    }
+    return restaurantId;
+  }
+
+  /**
+   * Recherche multicritère de restaurants (proximité GPS, spécialité, ville).
+   * `page`/`size` alimentent le `@PageableDefault(size = 20)` du backend.
+   */
+  public async search(
+    filter: RestaurantSearchRequest,
+    options: { page?: number; size?: number } = {}
+  ): Promise<Page<RestaurantSearchResponse>> {
+    const params: Record<string, number> = {};
+    if (typeof options.page === 'number') params.page = options.page;
+    if (typeof options.size === 'number') params.size = options.size;
+
+    return this.http.request<Page<RestaurantSearchResponse>>('/api/public/restaurants/search', {
+      method: 'POST',
+      body: filter,
+      params: Object.keys(params).length > 0 ? params : undefined
+    });
+  }
+
+  /**
+   * Liste des restaurants les plus populaires de la plateforme.
+   */
+  public async getPopular(
+    options: { city?: string; limit?: number; radiusKm?: number } = {}
+  ): Promise<RestaurantSearchResponse[]> {
+    return this.http.request<RestaurantSearchResponse[]>('/api/public/restaurants/popular', {
+      method: 'GET',
+      params: {
+        city: options.city,
+        limit: options.limit,
+        radius: options.radiusKm
+      }
+    });
+  }
+
+  /**
+   * Liste des types de cuisine disponibles.
+   */
+  public async getCuisines(): Promise<string[]> {
+    return this.http.request<string[]>('/api/public/restaurants/cuisines', {
+      method: 'GET'
+    });
+  }
+
+  /**
+   * Fiche vitrine complète d'un restaurant (par son UUID ou son sous-domaine).
+   */
+  public async getRestaurant(identifier?: string): Promise<PublicVitrineResponse> {
+    const target = this.resolveIdentifier(identifier);
+    return this.http.request<PublicVitrineResponse>(`/api/public/restaurants/${encodeURIComponent(target)}`, {
+      method: 'GET'
+    });
+  }
+
+  /**
+   * Vérifie si des coordonnées GPS se situent dans la zone de livraison du restaurant.
+   * Le backend attend `latitude` / `longitude` (les noms `lat`/`lng` produisaient un 400).
+   */
+  public async checkDeliveryZone(latitude: number, longitude: number, restaurantId?: string): Promise<DeliveryZoneCheckResponse> {
+    const target = this.resolveIdentifier(restaurantId);
+    return this.http.request<DeliveryZoneCheckResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/delivery-check`, {
+      method: 'GET',
+      params: { latitude, longitude }
+    });
+  }
+
+  /**
+   * Statut d'ouverture temps réel du restaurant.
+   */
+  public async getStatus(restaurantId?: string): Promise<RestaurantStatusResponse> {
+    const target = this.resolveIdentifier(restaurantId);
+    return this.http.request<RestaurantStatusResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/status`, {
+      method: 'GET'
+    });
+  }
+
+  /**
+   * Avis clients publics du restaurant.
+   * Le backend renvoie un objet `{reviews, totalReviews, averageRating, ...}`,
+   * pas une `Page` Spring.
+   */
+  public async getReviews(restaurantId?: string, page = 0, size = 10): Promise<RestaurantReviewsResponse> {
+    const target = await this.resolveRestaurantUuid(restaurantId);
+    return this.http.request<RestaurantReviewsResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/reviews`, {
+      method: 'GET',
+      params: { page, size }
+    });
+  }
+
+  /**
+   * Carte / Menu public complet du restaurant.
+   * `locale` (`fr`|`en`|`ar`) doit être publiée, sinon 404 `LOCALE_NOT_PUBLISHED`.
+   */
+  public async getMenu(restaurantId?: string, locale?: 'fr' | 'en' | 'ar'): Promise<PublicMenuResponse> {
+    const target = this.resolveIdentifier(restaurantId);
+    return this.http.request<PublicMenuResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/menu`, {
+      method: 'GET',
+      params: locale ? { locale } : undefined
+    });
+  }
+
+  /**
+   * Récupère une catégorie et ses plats par slug SEO (ex: 'burgers').
+   */
+  public async getCategoryBySlug(categorySlug: string, tenantOrSlug?: string): Promise<PublicCategory> {
+    const tenant = this.resolveTenantTarget(tenantOrSlug);
+    return this.http.request<PublicCategory>(`/api/public/menu/${encodeURIComponent(tenant)}/${encodeURIComponent(categorySlug)}`, {
+      method: 'GET'
+    });
+  }
+
+  /**
+   * Récupère la fiche détaillée d'un plat par slug SEO (ex: 'double-cheese-burger').
+   */
+  public async getProductBySlug(categorySlug: string, productSlug: string, tenantOrSlug?: string): Promise<PublicProduct> {
+    const tenant = this.resolveTenantTarget(tenantOrSlug);
+    return this.http.request<PublicProduct>(`/api/public/menu/${encodeURIComponent(tenant)}/${encodeURIComponent(categorySlug)}/${encodeURIComponent(productSlug)}`, {
+      method: 'GET'
+    });
+  }
+
+  /**
+   * Récupère les métadonnées SEO pour l'accueil de la vitrine.
+   */
+  public async getSeoMeta(tenantOrSlug?: string): Promise<SeoMetaTagsResponse> {
+    const tenant = this.resolveTenantTarget(tenantOrSlug);
+    return this.http.request<SeoMetaTagsResponse>(`/api/public/seo/${encodeURIComponent(tenant)}/meta`, {
+      method: 'GET'
+    });
+  }
+
+  /**
+   * Métadonnées SEO d'une catégorie du menu (par slug).
+   */
+  public async getCategorySeoMeta(categorySlug: string, tenantOrSlug?: string): Promise<SeoMetaTagsResponse> {
+    const tenant = this.resolveTenantTarget(tenantOrSlug);
+    return this.http.request<SeoMetaTagsResponse>(`/api/public/seo/${encodeURIComponent(tenant)}/meta/category/${encodeURIComponent(categorySlug)}`, {
+      method: 'GET'
+    });
+  }
+
+  /**
+   * Métadonnées SEO d'un produit du menu (par slug).
+   */
+  public async getProductSeoMeta(productSlug: string, tenantOrSlug?: string): Promise<SeoMetaTagsResponse> {
+    const tenant = this.resolveTenantTarget(tenantOrSlug);
+    return this.http.request<SeoMetaTagsResponse>(`/api/public/seo/${encodeURIComponent(tenant)}/meta/product/${encodeURIComponent(productSlug)}`, {
+      method: 'GET'
+    });
+  }
+
+  /**
+   * Récupère les témoignages validés par sous-domaine vitrine.
+   */
+  public async getTestimonialsBySubdomain(subdomain: string, page = 0, size = 10): Promise<Page<TestimonialResponse>> {
+    return this.http.request<Page<TestimonialResponse>>(`/api/public/testimonials/subdomain/${encodeURIComponent(subdomain)}`, {
+      method: 'GET',
+      params: { page, size }
+    });
+  }
+
+  /**
+   * Récupère les témoignages validés par identifiant UUID du restaurant.
+   * Le backend renvoie une `Page` Spring, pas un tableau.
+   */
+  public async getTestimonials(restaurantId?: string, page = 0, size = 10): Promise<Page<TestimonialResponse>> {
+    const target = await this.resolveRestaurantUuid(restaurantId);
+    return this.http.request<Page<TestimonialResponse>>(`/api/public/testimonials/${encodeURIComponent(target)}`, {
+      method: 'GET',
+      params: { page, size }
+    });
+  }
+
+  /**
+   * Récupère la configuration vitrine publique publiée (GET /api/vitrine/{tenantIdOrSubdomain}/public).
+   * Endpoint public direct, sans clé API ni session.
+   */
+  public async getPublicConfig(tenantIdOrSubdomain?: string): Promise<VitrineConfigResponse> {
+    const target = this.resolveTenantTarget(tenantIdOrSubdomain);
+    return this.http.request<VitrineConfigResponse>(`/api/vitrine/${encodeURIComponent(target)}/public`, {
+      method: 'GET'
+    });
+  }
+
+  /**
+   * Résout un nom de domaine ou sous-domaine vers son tenantId.
+   * Le backend répond 404 pour un domaine inconnu et 400 pour un domaine
+   * malformé : on traduit les deux en `{ found: false }` plutôt que de lever
+   * une exception, conformément au contrat de la méthode.
+   */
+  public async resolveCustomDomain(domain: string): Promise<DomainResolutionResponse> {
+    try {
+      return await this.http.request<DomainResolutionResponse>('/api/vitrine/resolve-domain', {
+        method: 'GET',
+        params: { domain }
+      });
+    } catch (err) {
+      if (err instanceof RestorinoApiError && (err.status === 404 || err.status === 400)) {
+        return { found: false, domain };
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Récupère le bundle JSON-LD Schema.org (@graph) officiel du site vitrine pour Google Rich Results.
+   */
+  public async getSchemaOrg(tenantIdOrSubdomain?: string): Promise<Record<string, any>> {
+    const target = this.resolveTenantTarget(tenantIdOrSubdomain);
+    return this.http.request<Record<string, any>>(`/api/vitrine/${encodeURIComponent(target)}/schema.json`, {
+      method: 'GET'
+    });
+  }
+}
+
+// ==========================================
+// SOURCE: utils/audio.ts
+// ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+/**
+ * Lecture de flux PCM brut (Gemini Live) via Web Audio.
+ *
+ * Le backend annonce la fréquence réelle dans le cadre `AUDIO_META`
+ * (24 000 Hz par défaut). La supposer à 16 kHz produit une lecture ~1,5× trop
+ * rapide — cette implémentation accepte donc la fréquence annoncée.
+ *
+ * Sans `AudioContext` (SSR, navigateur ancien), le lecteur est un no-op sûr.
+ */
+
+export interface PcmPlayer {
+  /** Fréquence d'échantillonnage courante du flux. */
+  readonly sampleRate: number;
+  readonly playing: boolean;
+  /** Met à jour la fréquence (à appeler depuis `onAudioMeta`). */
+  updateSampleRate(sampleRate: number): void;
+  /**
+   * Met à jour l'encodage annoncé par `AUDIO_META`.
+   * Le lecteur ne décode que le PCM 16 bits : un flux `mp3`/`ogg`/`wav` est
+   * ignoré au lieu d'être lu comme du PCM (bruit pleine échelle).
+   */
+  updateEncoding(encoding?: string): void;
+  /** Ajoute un bloc PCM 16 bits signé little-endian à la file de lecture. */
+  enqueue(chunk: Uint8Array | ArrayBuffer): void;
+  /** Coupe la lecture en cours et vide la file. */
+  stop(): void;
+  /**
+   * Libère le `AudioContext`. À appeler au démontage : les navigateurs
+   * plafonnent le nombre de contextes simultanés (~6) et un nouveau lecteur
+   * par session les épuise.
+   */
+  close(): void;
+}
+
+export interface PcmPlayerOptions {
+  /** Défaut : 24 000 Hz (valeur annoncée par le backend). */
+  sampleRate?: number;
+  /** Défaut : 1 (mono). */
+  channels?: number;
+  /** Encodage initial annoncé par `AUDIO_META` (défaut : `pcm16`). */
+  encoding?: string;
+  /** Appelé quand la file se vide. */
+  onEnded?: () => void;
+}
+
+const isPcm16Encoding = (encoding: string): boolean =>
+  ['pcm16', 'pcm_s16le', 'linear16', 's16le'].includes(encoding.toLowerCase());
+
+/** Un flux planifié au-delà de cette avance est considéré comme une rafale. */
+const MAX_SCHEDULE_AHEAD_SECONDS = 2;
+
+export function createPcmPlayer(options: PcmPlayerOptions = {}): PcmPlayer {
+  const AudioCtor: typeof AudioContext | undefined =
+    typeof window !== 'undefined'
+      ? (window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
+      : undefined;
+
+  let sampleRate = options.sampleRate && options.sampleRate > 0 ? options.sampleRate : 24000;
+  let encoding = (options.encoding || 'pcm16').toLowerCase();
+  const channels = Math.max(1, options.channels ?? 1);
+  let context: AudioContext | null = null;
+  let nextStartTime = 0;
+  let closed = false;
+  const activeSources = new Set<AudioBufferSourceNode>();
+
+  const ensureContext = (): AudioContext | null => {
+    if (!AudioCtor || closed) return null;
+    if (!context) {
+      try {
+        context = new AudioCtor();
+      } catch {
+        return null;
+      }
+    }
+    if (context.state === 'suspended') {
+      void context.resume().catch(() => {});
+    }
+    return context;
+  };
+
+  const stopAll = (): void => {
+    for (const source of activeSources) {
+      try {
+        source.stop();
+      } catch {
+        // Déjà arrêté.
+      }
+    }
+    activeSources.clear();
+    nextStartTime = 0;
+  };
+
+  return {
+    get sampleRate() {
+      return sampleRate;
+    },
+
+    get playing() {
+      return activeSources.size > 0;
+    },
+
+    updateSampleRate(rate: number) {
+      if (Number.isFinite(rate) && rate > 0) sampleRate = rate;
+    },
+
+    updateEncoding(nextEncoding?: string) {
+      encoding = (nextEncoding || 'pcm16').toLowerCase();
+    },
+
+    enqueue(chunk: Uint8Array | ArrayBuffer) {
+      // Un flux MP3/OGG/WAV décodé comme du PCM produit du bruit à pleine
+      // échelle. Mieux vaut ne rien lire et laisser l'appelant router ces
+      // octets vers `decodeAudioData`.
+      if (!isPcm16Encoding(encoding)) return;
+
+      const audioContext = ensureContext();
+      if (!audioContext) return;
+
+      const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
+      const frames = Math.floor(bytes.byteLength / (2 * channels));
+      if (frames <= 0) return;
+
+      let buffer: AudioBuffer;
+      try {
+        buffer = audioContext.createBuffer(channels, frames, sampleRate);
+      } catch {
+        // Fréquence non supportée par le navigateur.
+        return;
+      }
+
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      for (let channel = 0; channel < channels; channel++) {
+        const data = buffer.getChannelData(channel);
+        for (let frame = 0; frame < frames; frame++) {
+          const sample = view.getInt16((frame * channels + channel) * 2, true);
+          // PCM16 signé → flottant [-1, 1]
+          data[frame] = sample < 0 ? sample / 0x8000 : sample / 0x7fff;
+        }
+      }
+
+      const source = audioContext.createBufferSource();
+      source.buffer = buffer;
+      source.connect(audioContext.destination);
+
+      const startAt = Math.max(audioContext.currentTime + 0.02, nextStartTime);
+      source.start(startAt);
+      nextStartTime = startAt + buffer.duration;
+
+      // Une rafale serveur ne doit pas planifier des minutes de lecture
+      // d'avance : au-delà de 2 s, on repart de l'instant courant.
+      if (nextStartTime - audioContext.currentTime > MAX_SCHEDULE_AHEAD_SECONDS) {
+        nextStartTime = audioContext.currentTime + 0.02;
+      }
+
+      activeSources.add(source);
+      source.onended = () => {
+        activeSources.delete(source);
+        if (activeSources.size === 0) options.onEnded?.();
+      };
+    },
+
+    stop() {
+      stopAll();
+    },
+
+    close() {
+      stopAll();
+      // Terminal : sans ce drapeau, le prochain `enqueue` recréait un
+      // AudioContext et épuisait le plafond navigateur (~6).
+      closed = true;
+      if (context) {
+        void context.close().catch(() => {});
+        context = null;
+      }
+    }
+  };
+}
+
+// ==========================================
+// SOURCE: utils/cart.ts
+// ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+
+export interface CartCalculationResult {
+  subtotal: number;
+  tax: number;
+  deliveryFee: number;
+  discount: number;
+  total: number;
+  itemCount: number;
+  /** Le panier satisfait-il le minimum de commande (livraison / à emporter) ? */
+  meetsMinimumOrder: boolean;
+}
+
+export interface CartCalculationOptions {
+  deliveryFee?: number;
+  discountAmount?: number;
+  discountPercent?: number;
+  /** Plafond du rabais en pourcentage (équivalent `maxDiscountAmount` backend). */
+  maxDiscountAmount?: number;
+  /** Taux de TVA en pourcentage (ex. 10 pour 10 %). */
+  taxRate?: number;
+  /** `restaurant_settings.minimumOrderAmount`. */
+  minimumOrderAmount?: number;
+  /** `restaurant_settings.freeDeliveryThreshold`. */
+  freeDeliveryThreshold?: number;
+  /**
+   * Le minimum de commande ne s'applique qu'à la livraison et au à-emporter
+   * (le backend l'ignore pour le sur-place) : passer `false` en dine-in.
+   * Défaut: true.
+   */
+  enforceMinimumOrder?: boolean;
+}
+
+const roundMoney = (value: number): number => {
+  if (!Number.isFinite(value)) return 0;
+  // Arrondi demi-supérieur à 2 décimales. `Number.EPSILON` seul ne suffit pas
+  // au-delà de |2| (son ULP y est plus grand) : le facteur relatif couvre les
+  // valeurs courantes sans passer par une bibliothèque décimale.
+  const sign = value < 0 ? -1 : 1;
+  const magnitude = Math.abs(value);
+  return (sign * Math.round(magnitude * 100 + magnitude * 1e-12)) / 100;
+};
+
+/**
+ * Calcule les sous-totaux, frais et totaux d'un panier d'articles.
+ *
+ * Reproduit la formule serveur (`OrderService.createVitrineOrder` + `Order.calculateTotal`) :
+ * `total = subtotal + tax + deliveryFee − discount`, où la TVA est calculée
+ * sur la base **après remise** (le serveur réduit la base taxable avant de
+ * réappliquer la TVA ligne par ligne).
+ *
+ * ⚠️ Ce calcul est une **estimation d'affichage** : le backend reste
+ * autoritaire et rejette toute commande dont le total s'écarte de plus de 0,01 €.
+ * Ne jamais envoyer `total`/`tax` au serveur comme valeur de référence.
+ */
+export function calculateCart(
+  items: OrderItemRequest[],
+  options: CartCalculationOptions = {}
+): CartCalculationResult {
+  if (!Array.isArray(items)) {
+    return { subtotal: 0, tax: 0, deliveryFee: 0, discount: 0, total: 0, itemCount: 0, meetsMinimumOrder: true };
+  }
+
+  let subtotal = 0;
+  let itemCount = 0;
+
+  for (const item of items) {
+    if (!item) continue;
+    const quantity = Number.isFinite(item.quantity) ? item.quantity : 1;
+    const qty = Math.max(0, quantity);
+    // Une ligne à quantité nulle (ou négative) est retirée du panier : la
+    // facturer `unitPrice * 1` ajoutait un article que le client avait enlevé.
+    if (qty === 0) continue;
+    const unit = Math.max(0, item.unitPrice || 0);
+    // `totalPrice` inclut déjà suppléments, garniture et quantité : l'ignorer
+    // faisait diverger le panier dès qu'un extra était sélectionné.
+    const lineTotal = typeof item.totalPrice === 'number' && item.totalPrice > 0
+      ? item.totalPrice
+      : unit * qty;
+    subtotal += lineTotal;
+    itemCount += qty;
+  }
+
+  subtotal = roundMoney(Math.max(0, subtotal));
+
+  let deliveryFee = Math.max(0, options.deliveryFee || 0);
+  // Côté backend, un seuil à 0 signifie « livraison gratuite désactivée »
+  // (`threshold > 0`), pas « gratuite dès le premier euro ».
+  if (
+    options.freeDeliveryThreshold !== undefined &&
+    options.freeDeliveryThreshold > 0 &&
+    subtotal >= options.freeDeliveryThreshold
+  ) {
+    deliveryFee = 0;
+  }
+  deliveryFee = roundMoney(deliveryFee);
+
+  let discount = Math.max(0, options.discountAmount || 0);
+  if (options.discountPercent && options.discountPercent > 0) {
+    const percentDiscount = (subtotal * Math.min(100, options.discountPercent)) / 100;
+    const cap = options.maxDiscountAmount ?? percentDiscount;
+    discount += Math.min(percentDiscount, Math.max(0, cap));
+  }
+  // Le rabais ne peut pas dépasser le sous-total.
+  discount = roundMoney(Math.min(subtotal, discount));
+
+  // La remise réduit la base taxable : TVA sur (sous-total − remise).
+  const taxableBase = Math.max(0, subtotal - discount);
+  const tax = roundMoney(taxableBase * (Math.max(0, options.taxRate || 0) / 100));
+
+  const total = roundMoney(Math.max(0, taxableBase + tax + deliveryFee));
+
+  const minimum = Math.max(0, options.minimumOrderAmount || 0);
+  const meetsMinimumOrder = options.enforceMinimumOrder === false || subtotal >= minimum;
+
+  return { subtotal, tax, deliveryFee, discount, total, itemCount, meetsMinimumOrder };
+}
+
+/**
+ * Vérifie si un plat contient un ou plusieurs allergènes spécifiés par le client.
+ *
+ * Accepte une chaîne (le backend sérialise `allergenInfo` comme un `String` :
+ * allergènes séparés par des virgules) ou un tableau.
+ */
+export function checkAllergensConflict(
+  dishAllergens: string[] | string = [],
+  customerAllergens: string[] = []
+): { hasConflict: boolean; conflictingAllergens: string[] } {
+  const dishList = normalizeAllergens(dishAllergens);
+  const customerList = normalizeAllergens(customerAllergens);
+
+  if (dishList.length === 0 || customerList.length === 0) {
+    return { hasConflict: false, conflictingAllergens: [] };
+  }
+
+  const customerSet = new Set(customerList.map((a) => a.toLowerCase()));
+  const conflicts = dishList.filter((a) => customerSet.has(a.toLowerCase()));
+
+  return {
+    hasConflict: conflicts.length > 0,
+    conflictingAllergens: conflicts
+  };
+}
+
+function normalizeAllergens(value: string[] | string): string[] {
+  if (Array.isArray(value)) {
+    return value.map((a) => String(a).trim()).filter(Boolean);
+  }
+  if (typeof value === 'string') {
+    return value.split(/[,;|]/).map((a) => a.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+// ==========================================
 // SOURCE: utils/format.ts
 // ==========================================
 
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
 /**
  * Formate un montant numérique selon une devise et une locale.
  *
@@ -4400,290 +5269,23 @@ export function formatDate(
 }
 
 // ==========================================
-// SOURCE: utils/cart.ts
-// ==========================================
-
-export interface CartCalculationResult {
-  subtotal: number;
-  tax: number;
-  deliveryFee: number;
-  discount: number;
-  total: number;
-  itemCount: number;
-  /** Le panier satisfait-il le minimum de commande (livraison / à emporter) ? */
-  meetsMinimumOrder: boolean;
-}
-
-export interface CartCalculationOptions {
-  deliveryFee?: number;
-  discountAmount?: number;
-  discountPercent?: number;
-  /** Plafond du rabais en pourcentage (équivalent `maxDiscountAmount` backend). */
-  maxDiscountAmount?: number;
-  /** Taux de TVA en pourcentage (ex. 10 pour 10 %). */
-  taxRate?: number;
-  /** `restaurant_settings.minimumOrderAmount`. */
-  minimumOrderAmount?: number;
-  /** `restaurant_settings.freeDeliveryThreshold`. */
-  freeDeliveryThreshold?: number;
-  /**
-   * Le minimum de commande ne s'applique qu'à la livraison et au à-emporter
-   * (le backend l'ignore pour le sur-place) : passer `false` en dine-in.
-   * Défaut: true.
-   */
-  enforceMinimumOrder?: boolean;
-}
-
-const roundMoney = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100;
-
-/**
- * Calcule les sous-totaux, frais et totaux d'un panier d'articles.
- *
- * Reproduit la formule serveur (`OrderService.createVitrineOrder` + `Order.calculateTotal`) :
- * `total = subtotal + tax + deliveryFee − discount`.
- *
- * ⚠️ Ce calcul est une **estimation d'affichage** : le backend reste
- * autoritaire et rejette toute commande dont le total s'écarte de plus de 0,01 €.
- * Ne jamais envoyer `total`/`tax` au serveur comme valeur de référence.
- */
-export function calculateCart(
-  items: OrderItemRequest[],
-  options: CartCalculationOptions = {}
-): CartCalculationResult {
-  if (!Array.isArray(items)) {
-    return { subtotal: 0, tax: 0, deliveryFee: 0, discount: 0, total: 0, itemCount: 0, meetsMinimumOrder: true };
-  }
-
-  let subtotal = 0;
-  let itemCount = 0;
-
-  for (const item of items) {
-    if (!item) continue;
-    const qty = Math.max(0, item.quantity || 1);
-    const unit = Math.max(0, item.unitPrice || 0);
-    // `totalPrice` inclut déjà suppléments, garniture et quantité : l'ignorer
-    // faisait diverger le panier dès qu'un extra était sélectionné.
-    const lineTotal = typeof item.totalPrice === 'number' && item.totalPrice > 0
-      ? item.totalPrice
-      : unit * qty;
-    subtotal += lineTotal;
-    itemCount += qty;
-  }
-
-  subtotal = roundMoney(Math.max(0, subtotal));
-
-  const tax = roundMoney(subtotal * (Math.max(0, options.taxRate || 0) / 100));
-
-  let deliveryFee = Math.max(0, options.deliveryFee || 0);
-  if (options.freeDeliveryThreshold !== undefined && subtotal >= options.freeDeliveryThreshold) {
-    deliveryFee = 0;
-  }
-  deliveryFee = roundMoney(deliveryFee);
-
-  let discount = Math.max(0, options.discountAmount || 0);
-  if (options.discountPercent && options.discountPercent > 0) {
-    const percentDiscount = (subtotal * Math.min(100, options.discountPercent)) / 100;
-    const cap = options.maxDiscountAmount ?? percentDiscount;
-    discount += Math.min(percentDiscount, Math.max(0, cap));
-  }
-  // Le rabais ne peut pas dépasser le sous-total.
-  discount = roundMoney(Math.min(subtotal, discount));
-
-  const total = roundMoney(Math.max(0, subtotal - discount + tax + deliveryFee));
-
-  const minimum = Math.max(0, options.minimumOrderAmount || 0);
-  const meetsMinimumOrder = options.enforceMinimumOrder === false || subtotal >= minimum;
-
-  return { subtotal, tax, deliveryFee, discount, total, itemCount, meetsMinimumOrder };
-}
-
-/**
- * Vérifie si un plat contient un ou plusieurs allergènes spécifiés par le client.
- *
- * Accepte une chaîne (le backend sérialise `allergenInfo` comme un `String` :
- * allergènes séparés par des virgules) ou un tableau.
- */
-export function checkAllergensConflict(
-  dishAllergens: string[] | string = [],
-  customerAllergens: string[] = []
-): { hasConflict: boolean; conflictingAllergens: string[] } {
-  const dishList = normalizeAllergens(dishAllergens);
-  const customerList = normalizeAllergens(customerAllergens);
-
-  if (dishList.length === 0 || customerList.length === 0) {
-    return { hasConflict: false, conflictingAllergens: [] };
-  }
-
-  const customerSet = new Set(customerList.map((a) => a.toLowerCase()));
-  const conflicts = dishList.filter((a) => customerSet.has(a.toLowerCase()));
-
-  return {
-    hasConflict: conflicts.length > 0,
-    conflictingAllergens: conflicts
-  };
-}
-
-function normalizeAllergens(value: string[] | string): string[] {
-  if (Array.isArray(value)) {
-    return value.map((a) => String(a).trim()).filter(Boolean);
-  }
-  if (typeof value === 'string') {
-    return value.split(/[,;|]/).map((a) => a.trim()).filter(Boolean);
-  }
-  return [];
-}
-
-// ==========================================
-// SOURCE: utils/audio.ts
-// ==========================================
-
-/**
- * Lecture de flux PCM brut (Gemini Live) via Web Audio.
- *
- * Le backend annonce la fréquence réelle dans le cadre `AUDIO_META`
- * (24 000 Hz par défaut). La supposer à 16 kHz produit une lecture ~1,5× trop
- * rapide — cette implémentation accepte donc la fréquence annoncée.
- *
- * Sans `AudioContext` (SSR, navigateur ancien), le lecteur est un no-op sûr.
- */
-
-export interface PcmPlayer {
-  /** Fréquence d'échantillonnage courante du flux. */
-  readonly sampleRate: number;
-  readonly playing: boolean;
-  /** Met à jour la fréquence (à appeler depuis `onAudioMeta`). */
-  updateSampleRate(sampleRate: number): void;
-  /** Ajoute un bloc PCM 16 bits signé little-endian à la file de lecture. */
-  enqueue(chunk: Uint8Array | ArrayBuffer): void;
-  /** Coupe la lecture en cours et vide la file. */
-  stop(): void;
-  /**
-   * Libère le `AudioContext`. À appeler au démontage : les navigateurs
-   * plafonnent le nombre de contextes simultanés (~6) et un nouveau lecteur
-   * par session les épuise.
-   */
-  close(): void;
-}
-
-export interface PcmPlayerOptions {
-  /** Défaut : 24 000 Hz (valeur annoncée par le backend). */
-  sampleRate?: number;
-  /** Défaut : 1 (mono). */
-  channels?: number;
-  /** Appelé quand la file se vide. */
-  onEnded?: () => void;
-}
-
-export function createPcmPlayer(options: PcmPlayerOptions = {}): PcmPlayer {
-  const AudioCtor: typeof AudioContext | undefined =
-    typeof window !== 'undefined'
-      ? (window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
-      : undefined;
-
-  let sampleRate = options.sampleRate && options.sampleRate > 0 ? options.sampleRate : 24000;
-  const channels = Math.max(1, options.channels ?? 1);
-  let context: AudioContext | null = null;
-  let nextStartTime = 0;
-  const activeSources = new Set<AudioBufferSourceNode>();
-
-  const ensureContext = (): AudioContext | null => {
-    if (!AudioCtor) return null;
-    if (!context) {
-      try {
-        context = new AudioCtor();
-      } catch {
-        return null;
-      }
-    }
-    if (context.state === 'suspended') {
-      void context.resume().catch(() => {});
-    }
-    return context;
-  };
-
-  const stopAll = (): void => {
-    for (const source of activeSources) {
-      try {
-        source.stop();
-      } catch {
-        // Déjà arrêté.
-      }
-    }
-    activeSources.clear();
-    nextStartTime = 0;
-  };
-
-  return {
-    get sampleRate() {
-      return sampleRate;
-    },
-
-    get playing() {
-      return activeSources.size > 0;
-    },
-
-    updateSampleRate(rate: number) {
-      if (Number.isFinite(rate) && rate > 0) sampleRate = rate;
-    },
-
-    enqueue(chunk: Uint8Array | ArrayBuffer) {
-      const audioContext = ensureContext();
-      if (!audioContext) return;
-
-      const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
-      const frames = Math.floor(bytes.byteLength / (2 * channels));
-      if (frames <= 0) return;
-
-      let buffer: AudioBuffer;
-      try {
-        buffer = audioContext.createBuffer(channels, frames, sampleRate);
-      } catch {
-        // Fréquence non supportée par le navigateur.
-        return;
-      }
-
-      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      for (let channel = 0; channel < channels; channel++) {
-        const data = buffer.getChannelData(channel);
-        for (let frame = 0; frame < frames; frame++) {
-          const sample = view.getInt16((frame * channels + channel) * 2, true);
-          // PCM16 signé → flottant [-1, 1]
-          data[frame] = sample < 0 ? sample / 0x8000 : sample / 0x7fff;
-        }
-      }
-
-      const source = audioContext.createBufferSource();
-      source.buffer = buffer;
-      source.connect(audioContext.destination);
-
-      const startAt = Math.max(audioContext.currentTime + 0.02, nextStartTime);
-      source.start(startAt);
-      nextStartTime = startAt + buffer.duration;
-
-      activeSources.add(source);
-      source.onended = () => {
-        activeSources.delete(source);
-        if (activeSources.size === 0) options.onEnded?.();
-      };
-    },
-
-    stop() {
-      stopAll();
-    },
-
-    close() {
-      stopAll();
-      if (context) {
-        void context.close().catch(() => {});
-        context = null;
-      }
-    }
-  };
-}
-
-// ==========================================
 // SOURCE: client.ts
 // ==========================================
+
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
+
+
+
+
+
+
+
+
+
+
+
+
 
 /**
  * Client SDK unifié Restorino pour Lovable.dev et applications Frontend.

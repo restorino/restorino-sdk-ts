@@ -13,9 +13,10 @@ export type DeliveryMethod = 'delivery' | 'takeout' | 'dine-in';
 export type OrderType = 'DELIVERY' | 'TAKEOUT' | 'DINE_IN';
 
 /**
- * Moyens de paiement acceptés (`^(card|cash|paypal|stripe|mobile)$`).
+ * Moyens de paiement acceptés (`^(card|cash|paypal|mobile)$`).
+ * `stripe` n'est pas une valeur valide : le backend répond 400.
  */
-export type PaymentMethod = 'card' | 'cash' | 'paypal' | 'stripe' | 'mobile';
+export type PaymentMethod = 'card' | 'cash' | 'paypal' | 'mobile';
 
 /**
  * Coordonnées de livraison du client (`CustomerLocation` backend).
@@ -80,11 +81,17 @@ export interface VitrineOrderRequest {
   preferredDeliveryTime?: string;
   tableNumber?: string;
   tableToken?: string;
-  paymentToken?: string;
   promoCode?: string;
   pointsToRedeem?: number;
   orderNotes?: string;
   marketingConsent?: boolean;
+  /**
+   * Acceptation des CGV : **obligatoire et doit valoir `true`**.
+   * Sans ce champ le backend répond 400 `TERMS_NOT_ACCEPTED`.
+   */
+  termsAccepted: true;
+  /** Langue du parcours (`fr` par défaut). */
+  locale?: 'fr' | 'en' | 'ar';
   subtotal?: number;
   tax?: number;
   deliveryFee?: number;
@@ -149,10 +156,16 @@ export interface OrderResponse {
   total: number;
   currency: string;
   status: OrderStatus;
-  paymentMethod: string;
+  /** `null` quand le moyen de paiement n'est pas encore connu du serveur. */
+  paymentMethod: string | null;
   paymentStatus: string;
   orderType: OrderType;
-  deliveryMethod?: string;
+  /** Remise appliquée (code promo, fidélité). */
+  discountAmount?: number;
+  /** Pourboire ajouté à la commande. */
+  tipAmount?: number;
+  /** Locale utilisée pour la commande. */
+  locale?: string;
   deliveryAddress?: string;
   deliveryInstructions?: string;
   cancellationReason?: string;
@@ -166,20 +179,21 @@ export interface OrderResponse {
 }
 
 /**
- * Paramètres d'accès sécurisé pour le suivi d'une commande sans compte.
- * Double facteur anti-IDOR imposé par le backend : email + téléphone du client.
+ * Options de suivi d'une commande.
+ *
+ * Le backend identifie le client par le cookie `customer_token` : les anciens
+ * paramètres `customerEmail`/`customerPhone` n'étaient jamais lus.
  */
-export interface OrderTrackingVerification {
-  customerEmail: string;
-  customerPhone: string;
+export interface TrackOrderOptions {
+  restaurantId?: string;
 }
 
 /**
- * Paramètres pour l'annulation d'une commande publique.
+ * Options d'annulation d'une commande publique.
+ * Authentification par cookie client, comme le suivi.
  */
-export interface CancelOrderRequest {
-  customerEmail: string;
-  customerPhone: string;
+export interface CancelOrderOptions {
+  restaurantId?: string;
   reason?: string;
 }
 
@@ -189,6 +203,42 @@ export interface CancelOrderRequest {
 export interface ReservationTrackingVerification {
   customerEmail: string;
   customerPhone: string;
+}
+
+/**
+ * Panier en cours de saisie, mis de côté pour reprise ultérieure
+ * (`POST /api/public/restaurants/{id}/orders/cart/stage`).
+ */
+export interface StageCartRequest {
+  /** Lignes du panier telles que le storefront les sérialise. */
+  items: Array<Record<string, unknown>>;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  deliveryMethod?: string;
+  deliveryAddress?: string;
+  subtotal?: number;
+  currency?: string;
+  /** Token de reprise existant : met à jour le panier au lieu d'en créer un. */
+  recoveryToken?: string;
+}
+
+/**
+ * Panier restauré / mis de côté (`StagedCartResponse`).
+ * `recoveryToken` est la seule clé permettant de le restaurer.
+ */
+export interface StagedCartResponse {
+  recoveryToken: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  deliveryMethod?: string;
+  deliveryAddress?: string;
+  items: Array<Record<string, unknown>>;
+  subtotal?: number;
+  currency?: string;
+  expiresAt?: string;
+  status?: string;
 }
 
 /**
@@ -214,10 +264,13 @@ export interface OrderTrackingResponse {
   totalAmount?: number;
   deliveryMethod?: string;
   deliveryAddress?: string;
+  paymentStatus?: string;
+  paymentMethod?: string | null;
   canBeCancelled?: boolean;
   restaurant?: { name: string; phone?: string; address?: string };
   progress?: Array<{ step: string; description?: string; timestamp?: string; completed?: boolean }>;
   deliveryTracking?: {
+    trackingNumber?: string;
     driverName?: string;
     driverPhone?: string;
     currentLatitude?: number;
@@ -302,6 +355,7 @@ export interface ReservationResponse {
   customerLatitude?: number;
   customerLongitude?: number;
   customerDistanceMeters?: number;
+  customerGpsAccuracyMeters?: number;
   gpsVerifiedAt?: string;
   createdAt: string;
   updatedAt?: string;
@@ -319,4 +373,6 @@ export interface PublicRestaurantSettingsResponse {
   logoUrl?: string;
   currency: string;
   acceptingOrders: boolean;
+  /** Rayon maximal autorisé pour une commande sur place (mètres). */
+  maxDineInDistanceMeters?: number;
 }

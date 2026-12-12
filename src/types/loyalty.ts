@@ -10,23 +10,20 @@ export type LoyaltyTier = 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
  *
  * Le backend renvoie une `Map` : `customerId`, `restaurantId`,
  * `nextTierPointsNeeded` et `tierProgressPercentage` n'y figurent pas.
+ * Un client sans historique n'a ni `id` ni `lifetimePoints`.
  */
 export interface CustomerLoyalty {
-  id: string;
-  customerId?: string;
-  restaurantId?: string;
+  id?: string;
   totalPoints: number;
   availablePoints: number;
-  lifetimePoints: number;
-  /** Sérialisé en chaîne libre : `BRONZE | SILVER | GOLD | PLATINUM`. */
-  tier: LoyaltyTier | string;
+  lifetimePoints?: number;
+  /** Sérialisé en chaîne : `BRONZE | SILVER | GOLD | PLATINUM`. */
+  tier: LoyaltyTier;
   totalVisits?: number;
   totalSpent?: number;
   currency?: string;
   lastVisit?: string;
   tierConfig?: Record<string, unknown>;
-  nextTierPointsNeeded?: number;
-  tierProgressPercentage?: number;
 }
 
 /**
@@ -47,9 +44,8 @@ export interface LoyaltyReward {
   rewardType: RewardType;
   discountAmount?: number;
   discountPercentage?: number;
-  freeProductId?: string;
   minOrderAmount?: number;
-  requiredTier?: LoyaltyTier | string;
+  requiredTier?: LoyaltyTier;
   maxRedemptionsPerCustomer?: number;
   totalAvailable?: number;
   totalRedeemed?: number;
@@ -69,7 +65,7 @@ export interface LoyaltyReward {
 export interface RedemptionResult {
   rewardId: string;
   rewardName: string;
-  rewardType: RewardType | string;
+  rewardType: RewardType;
   discountAmount?: number;
   discountPercentage?: number;
   freeProductId?: string;
@@ -105,16 +101,13 @@ export interface GoogleReviewStatusResponse {
 
 /**
  * Requête pour réclamer des points suite à un avis Google.
+ * Le backend exige `reviewerName` non vide et `rating` entre 1 et 5.
  */
 export interface GoogleReviewClaimRequest {
   reviewerName: string;
   rating: number; // 1 à 5
   reviewComment?: string;
   proofImageUrl?: string;
-  // Compatibilité alias
-  googleReviewerName?: string;
-  starRating?: number;
-  commentSnippet?: string;
 }
 
 /**

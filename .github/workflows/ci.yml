@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Weekly drift check. Runs only when CONTRACT_OPENAPI_URL is configured.
+    - cron: '0 6 * * 1'
 
 permissions:
   contents: read
@@ -33,10 +36,13 @@ jobs:
         run: pnpm run typecheck
 
       - name: Type-check reference example
-        run: npm run typecheck:examples
+        run: pnpm run typecheck:examples
 
       - name: Unit, contract, security and docs tests
-        run: npm test
+        run: pnpm test
+
+      - name: Committed single-file bundle is up to date
+        run: git diff --exit-code dist-bundle
 
       - name: No runtime dependency vulnerabilities
         run: pnpm audit --prod
@@ -44,8 +50,10 @@ jobs:
   contract-drift:
     name: Backend contract drift
     runs-on: ubuntu-latest
-    # Opt-in: set the repository variable CONTRACT_OPENAPI_URL to the backend
-    # spec URL (e.g. https://api.restorino.com/v3/api-docs).
+    # Opt-in: set the repository variable CONTRACT_OPENAPI_URL to a backend spec
+    # URL that serves /v3/api-docs (staging, not prod: springdoc is disabled in
+    # production). The snapshot script exits non-zero when it cannot read the
+    # spec or when an SDK route is absent from the backend.
     if: ${{ vars.CONTRACT_OPENAPI_URL != '' }}
     steps:
       - uses: actions/checkout@v7
@@ -53,12 +61,20 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24.22.3'
-          cache: npm
 
-      - run: npm ci
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.2
+
+      - run: pnpm install --frozen-lockfile
 
       - name: Refresh snapshot from the live backend
-        run: npm run contract:snapshot -- --url "${{ vars.CONTRACT_OPENAPI_URL }}"
+        run: pnpm run contract:snapshot -- --url "${{ vars.CONTRACT_OPENAPI_URL }}"
+
+      # Assertions on the refreshed snapshot: a renamed field or enum value must
+      # fail here, not silently in a consumer's UI.
+      - name: Assert the SDK still matches the backend
+        run: node --test test/contract-drift.test.mjs
 
       # A diff means the backend changed a DTO or route the SDK depends on.
       # Review it, update the SDK, then commit the refreshed snapshot.

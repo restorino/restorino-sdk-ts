@@ -9,14 +9,20 @@
 - [README](./README.md) — install, deployment, security guarantees.
 
 ## Ground truth
-- Package: `@restorino/sdk` (v1.1.0, zero runtime dependencies)
+- Package: `@restorino/sdk` (v1.3.0, zero runtime dependencies)
 - Types: `dist/index.d.ts`
 - Single-file bundle: `dist-bundle/restorino-sdk.ts`
 - All money values are `number`; all dates are ISO-8601 strings.
+- **Exactly two config values are required:** `baseUrl` and `restaurantId`.
+  Nothing else is mandatory (`tenantId` is optional, for slug-based helpers).
 
 ## Non-negotiable
 - Authentication is **cookie-based** (`credentials: 'include'`). `login()` returns
-  the customer profile, never a token. Check the session with `auth.getMe()`.
+  the customer profile; in cookie mode no token is returned (the session lives
+  in an HttpOnly cookie). Check the session with `auth.getMe()`.
+- Customer dashboard: guard pages with `auth.getMe()`; a 401 after the automatic
+  refresh means signed out → redirect to sign-in. `isAuthenticated()` is
+  unreliable in cookie mode. Serve same-origin with the API (BFF/rewrites).
 - Do **not** persist tokens in `localStorage` (the default `storageType` is memory).
 - **Storefront scope only.** Calls outside `/api/public/**`,
   `/api/auth/customers/**`, `/api/customers/**`,
@@ -24,11 +30,11 @@
   `OUT_OF_SCOPE_ENDPOINT` before leaving the browser. There is no API-key
   support: the only credential is the customer cookie.
 - Order creation uses `deliveryMethod` (`delivery|takeout|dine-in`) and lowercase
-  `paymentMethod`; each item requires `totalPrice`.
+  `paymentMethod`, requires `termsAccepted: true`, and each item requires `totalPrice`.
 - Never submit `total`/`tax` — the server recomputes and rejects drift.
 
 ## Modules
 `auth` · `vitrine` · `orders` · `tables` · `customer` · `loyalty` · `delivery` · `liveAgent`
 
 ## Licence
-MIT
+Proprietary — see LICENSE. No license is granted beyond a signed agreement.

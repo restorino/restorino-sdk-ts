@@ -3,8 +3,8 @@
 [![SDK CI](https://github.com/restorino/restorino-sdk-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/restorino/restorino-sdk-ts/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/@restorino/sdk.svg?style=flat-square&color=0070F3)](https://www.npmjs.com/package/@restorino/sdk)
 [![npm downloads](https://img.shields.io/npm/dm/@restorino/sdk.svg?style=flat-square&color=blue)](https://www.npmjs.com/package/@restorino/sdk)
-[![license](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](./LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue.svg?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
+[![license](https://img.shields.io/badge/license-proprietary-red.svg?style=flat-square)](./LICENSE)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue.svg?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-24.22.3-green.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![Lovable Ready](https://img.shields.io/badge/Lovable.dev-Ready-ff4081.svg?style=flat-square)](https://lovable.dev)
 [![Provenance: Sigstore](https://img.shields.io/badge/Provenance-Sigstore%20Verified-informational.svg?style=flat-square)](https://search.sigstore.dev)
@@ -55,7 +55,7 @@
 | :--- | :--- |
 | **Fully Typed (TypeScript)** | Autocomplete, strict input/output DTOs, and compile-time contract safety. |
 | **Dual Build (ESM + CJS)** | Compatible with Next.js (App & Pages Router), Vite, Remix, Astro, Node.js, and browser environments. |
-| **Zero External Runtime Dependencies** | Lightweight footprint (`160 kB` packaged) with zero bloated third-party dependencies. |
+| **Zero External Runtime Dependencies** | Lightweight footprint (`≈188 kB` packaged) with zero bloated third-party dependencies. |
 | **1-File Standalone Bundle** | Single-file zero-install export (`dist-bundle/restorino-sdk.ts`) for AI visual site builders (**Lovable.dev**, **v0.dev**, **Bolt.new**). |
 | **Built-in Resilience** | Exponential backoff, jittered retries on 503/network failure, and automatic 401 token refresh. |
 | **Enterprise Security Sandbox** | Client-side allowlist preventing path traversal, SSRF, CRLF header injection, and unauthorized admin API calls. |
@@ -91,7 +91,7 @@ The SDK is organized into intuitive, strongly-typed namespaces accessible from t
 | **Vitrine & Menus** | `client.vitrine.*` | Restaurant discovery, menus, categories, dishes, testimonials, hours | ❌ Public |
 | **Orders** | `client.orders.*` | Online orders (Delivery, Takeaway, Dine-in), delivery fee estimates, table reservations | ❌ Public |
 | **Delivery & Tracking**| `client.delivery.*` | Real-time driver GPS tracking, ETA calculation, delivery milestone events | ❌ Public |
-| **QR Code Dine-In** | `client.tables.*` | QR table scan, on-site ordering, waiter call triggers | ❌ Public |
+| **QR Code Dine-In** | `client.tables.*` | QR table scan and on-site ordering | ❌ Public |
 | **Customer Auth** | `client.auth.*` | Registration, login, Google Sign-In, password recovery, session handling | ❌ Public / 🔐 Session |
 | **Customer Portal** | `client.customer.*` | Order history, profile management, coupon validation, favorite items, reviews | 🔐 Customer Session |
 | **Loyalty & Rewards** | `client.loyalty.*` | Point balance, tier milestones, reward catalog redemption, Google review rewards | 🔐 Customer Session |
@@ -108,13 +108,16 @@ import { RestorinoClient } from '@restorino/sdk';
 
 export const restorino = new RestorinoClient({
   baseUrl: process.env.NEXT_PUBLIC_RESTORINO_API_URL || 'https://api.restorino.com',
-  restaurantId: '1b9081bd-738a-4dbe-8089-0f3726741618',
-  tenantId: '58853078-566b-4729-b9a5-1290f93fccec',
+  restaurantId: process.env.NEXT_PUBLIC_RESTAURANT_ID!,
   credentials: 'include',     // Uses secure HttpOnly cookies by default
   autoRefreshToken: true,    // Transparently refreshes access tokens on 401
   retries: 2,                // Retries transient 503 or network errors
 });
 ```
+
+**Exactly two values are required:** `baseUrl` and `restaurantId`. There is no
+other required environment variable — `tenantId` is optional and only useful
+when calling slug-based helpers without a `restaurantId`.
 
 ---
 
@@ -147,10 +150,11 @@ const order = await restorino.orders.placeOrder({
   customerName: 'Alexandre Dumas',
   customerPhone: '+33612345678',
   customerEmail: 'alexandre@example.com',
-  orderType: 'DELIVERY',
-  paymentMethod: 'CARD_ONLINE',
-  deliveryLocation: {
-    street: '15 Boulevard Saint-Germain',
+  deliveryMethod: 'delivery',
+  paymentMethod: 'card',
+  termsAccepted: true,
+  customerLocation: {
+    address: '15 Boulevard Saint-Germain',
     city: 'Paris',
     postalCode: '75005',
     latitude: 48.8512,
@@ -161,9 +165,12 @@ const order = await restorino.orders.placeOrder({
       productId: 'prod-truffle-burger-id',
       productName: 'Truffle Angus Burger',
       quantity: 2,
-      unitPrice: 18.50,
-      supplementIds: ['supp-extra-cheddar-id'],
-      notes: 'No pickles please',
+      unitPrice: 18.5,
+      totalPrice: 37,
+      specialInstructions: 'No pickles please',
+      supplements: [
+        { supplementId: 'supp-extra-cheddar-id', supplementName: 'Cheddar', price: 1.5, quantity: 2 },
+      ],
     },
   ],
 });
@@ -188,9 +195,52 @@ await restorino.auth.loginWithGoogle({
 });
 
 // Fetch customer order history
-const orders = await restorino.customer.getOrderHistory();
-console.log(`Total orders placed: ${orders.length}`);
+const orders = await restorino.customer.getOrders();
+console.log(`Total orders placed: ${orders.totalElements}`);
 ```
+
+#### Protecting a customer dashboard
+
+The session is an **HttpOnly cookie**: there is no token to read or store.
+Guard authenticated pages with `getMe()` and let the SDK refresh expired
+sessions automatically:
+
+```typescript
+import { RestorinoApiError } from '@restorino/sdk';
+
+async function loadDashboard() {
+  try {
+    // 200 → session valid; the body includes the customer + loyalty summary
+    const { customer, loyalty } = await restorino.auth.getMe();
+
+    const [orders, notifications] = await Promise.all([
+      restorino.customer.getOrders(0, 10),
+      restorino.customer.getNotifications(0, 10),
+    ]);
+
+    return { customer, loyalty, orders, notifications };
+  } catch (err) {
+    // Still 401 after the automatic refresh attempt → send to sign-in
+    if (err instanceof RestorinoApiError && err.status === 401) {
+      redirect('/signin');
+    }
+    throw err;
+  }
+}
+```
+
+Rules that make it work:
+
+- `credentials: 'include'` (the default) is mandatory — the session lives in the
+  `customer_token` / `customer_refresh_token` cookies.
+- Serve the dashboard **same-origin with the API** (Next.js rewrites / BFF with
+  `baseUrl: ''`). Tenant subdomains never receive credentialed CORS.
+- `auth.login()` requires a `restaurantId` and, in cookie mode, returns the
+  customer profile with **no token** — never read `response.token`.
+- Any 401 on a customer call triggers one transparent refresh; `auth.logout()`
+  revokes the session server-side and clears local state.
+- `client.isAuthenticated()` only reflects a locally stored bearer token and is
+  unreliable in cookie mode — use `getMe()` as the source of truth.
 
 ---
 
@@ -218,9 +268,9 @@ if (status.availablePoints >= 100) {
 // Track courier GPS coordinates and delivery status
 const tracking = await restorino.delivery.track('TRK-987654');
 
-console.log(`Status: ${tracking.status}`); // 'PENDING' | 'PREPARING' | 'IN_TRANSIT' | 'DELIVERED'
-console.log(`Courier Coordinates: ${tracking.driverLocation.latitude}, ${tracking.driverLocation.longitude}`);
-console.log(`Estimated Arrival: ${tracking.estimatedDeliveryMinutes} mins`);
+console.log(`Status: ${tracking.deliveryStatus}`); // 'PENDING' | 'ASSIGNED' | 'PICKED_UP' | 'IN_TRANSIT' | 'DELIVERED'
+console.log(`Courier Coordinates: ${tracking.driverLatitude}, ${tracking.driverLongitude}`);
+console.log(`Estimated Arrival: ${tracking.estimatedDeliveryTime}`);
 ```
 
 ---
@@ -236,7 +286,8 @@ const liveSession = await restorino.liveAgent.connect({
     console.log(`${role === 'user' ? 'Guest' : 'Chef AI'}: ${text}`);
   },
   onAudio: (pcmAudioChunk) => {
-    // Stream output audio to web AudioContext (16kHz PCM)
+    // Stream output audio to web AudioContext (PCM16; use the sample rate
+    // announced by the session, never a hardcoded 16 kHz)
     audioPlayer.feed(pcmAudioChunk);
   },
   onClientAction: (action) => {
@@ -283,17 +334,18 @@ Restorino SDK enforces strict runtime sandboxing to prevent security vulnerabili
 
 ## 🛠️ TypeScript Support
 
-Written in strict TypeScript 5.6. All request and response structures are fully exported:
+Written in strict TypeScript. All request and response structures are fully exported:
 
 ```typescript
 import type {
-  MenuItem,
-  Category,
-  CreateOrderRequest,
+  PublicVitrineResponse,
+  PublicMenuResponse,
+  PublicCategory,
+  PublicProduct,
+  VitrineOrderRequest,
   OrderResponse,
-  LoyaltyStatus,
-  DeliveryTrackingResponse,
-  LiveAgentAction,
+  PublicTrackingResponse,
+  CustomerAuthResponse,
 } from '@restorino/sdk';
 ```
 
@@ -323,7 +375,8 @@ pnpm run build
 
 ## 📄 License
 
-Distributed under the **MIT License**. See [`LICENSE`](./LICENSE) for more information.
+Proprietary — see [`LICENSE`](./LICENSE). No license is granted beyond what a
+signed agreement with Restorino provides.
 
 Maintained with ❤️ by the **[Restorino Team](https://restorino.com)**.
 

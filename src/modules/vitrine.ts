@@ -21,6 +21,9 @@ import { Page } from '../types/common';
 export class VitrineModule {
   constructor(private http: HttpClient) {}
 
+  private static readonly UUID_PATTERN =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
   private resolveIdentifier(override?: string): string {
     const target = override || this.http.getConfig().restaurantId;
     if (!target) {
@@ -50,21 +53,62 @@ export class VitrineModule {
   }
 
   /**
-   * Recherche multicritère de restaurants (proximité GPS, spécialité, ville).
+   * `/reviews` and `/testimonials/{id}` parse the identifier as a UUID and fail
+   * (HTTP 500/400) on a slug that every sibling method accepts. Resolve a slug
+   * through the public restaurant payload so the whole module takes the same
+   * identifier.
    */
-  public async search(filter: RestaurantSearchRequest): Promise<Page<RestaurantSearchResponse>> {
+  private async resolveRestaurantUuid(identifier?: string): Promise<string> {
+    const target = this.resolveIdentifier(identifier);
+    if (VitrineModule.UUID_PATTERN.test(target)) return target;
+
+    const config = await this.http.request<PublicVitrineResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}`,
+      { method: 'GET' }
+    );
+    const restaurantId = config?.restaurantId;
+    if (!restaurantId || !VitrineModule.UUID_PATTERN.test(restaurantId)) {
+      throw new RestorinoApiError(
+        404,
+        'Restaurant introuvable : impossible de résoudre cet identifiant en UUID.',
+        'RESTAURANT_NOT_FOUND'
+      );
+    }
+    return restaurantId;
+  }
+
+  /**
+   * Recherche multicritère de restaurants (proximité GPS, spécialité, ville).
+   * `page`/`size` alimentent le `@PageableDefault(size = 20)` du backend.
+   */
+  public async search(
+    filter: RestaurantSearchRequest,
+    options: { page?: number; size?: number } = {}
+  ): Promise<Page<RestaurantSearchResponse>> {
+    const params: Record<string, number> = {};
+    if (typeof options.page === 'number') params.page = options.page;
+    if (typeof options.size === 'number') params.size = options.size;
+
     return this.http.request<Page<RestaurantSearchResponse>>('/api/public/restaurants/search', {
       method: 'POST',
-      body: filter
+      body: filter,
+      params: Object.keys(params).length > 0 ? params : undefined
     });
   }
 
   /**
    * Liste des restaurants les plus populaires de la plateforme.
    */
-  public async getPopular(): Promise<RestaurantSearchResponse[]> {
+  public async getPopular(
+    options: { city?: string; limit?: number; radiusKm?: number } = {}
+  ): Promise<RestaurantSearchResponse[]> {
     return this.http.request<RestaurantSearchResponse[]>('/api/public/restaurants/popular', {
-      method: 'GET'
+      method: 'GET',
+      params: {
+        city: options.city,
+        limit: options.limit,
+        radius: options.radiusKm
+      }
     });
   }
 
@@ -81,8 +125,8 @@ export class VitrineModule {
    * Fiche vitrine complète d'un restaurant (par son UUID ou son sous-domaine).
    */
   public async getRestaurant(identifier?: string): Promise<PublicVitrineResponse> {
-    const target = identifier || this.http.getConfig().restaurantId;
-    return this.http.request<PublicVitrineResponse>(`/api/public/restaurants/${encodeURIComponent(target || '')}`, {
+    const target = this.resolveIdentifier(identifier);
+    return this.http.request<PublicVitrineResponse>(`/api/public/restaurants/${encodeURIComponent(target)}`, {
       method: 'GET'
     });
   }
@@ -115,7 +159,7 @@ export class VitrineModule {
    * pas une `Page` Spring.
    */
   public async getReviews(restaurantId?: string, page = 0, size = 10): Promise<RestaurantReviewsResponse> {
-    const target = this.resolveIdentifier(restaurantId);
+    const target = await this.resolveRestaurantUuid(restaurantId);
     return this.http.request<RestaurantReviewsResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/reviews`, {
       method: 'GET',
       params: { page, size }
@@ -124,11 +168,13 @@ export class VitrineModule {
 
   /**
    * Carte / Menu public complet du restaurant.
+   * `locale` (`fr`|`en`|`ar`) doit être publiée, sinon 404 `LOCALE_NOT_PUBLISHED`.
    */
-  public async getMenu(restaurantId?: string): Promise<PublicMenuResponse> {
+  public async getMenu(restaurantId?: string, locale?: 'fr' | 'en' | 'ar'): Promise<PublicMenuResponse> {
     const target = this.resolveIdentifier(restaurantId);
     return this.http.request<PublicMenuResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/menu`, {
-      method: 'GET'
+      method: 'GET',
+      params: locale ? { locale } : undefined
     });
   }
 
@@ -197,7 +243,7 @@ export class VitrineModule {
    * Le backend renvoie une `Page` Spring, pas un tableau.
    */
   public async getTestimonials(restaurantId?: string, page = 0, size = 10): Promise<Page<TestimonialResponse>> {
-    const target = this.resolveIdentifier(restaurantId);
+    const target = await this.resolveRestaurantUuid(restaurantId);
     return this.http.request<Page<TestimonialResponse>>(`/api/public/testimonials/${encodeURIComponent(target)}`, {
       method: 'GET',
       params: { page, size }
@@ -217,8 +263,9 @@ export class VitrineModule {
 
   /**
    * Résout un nom de domaine ou sous-domaine vers son tenantId.
-   * Le backend répond 404 pour un domaine inconnu : on le traduit en
-   * `{ found: false }` plutôt que de lever une exception.
+   * Le backend répond 404 pour un domaine inconnu et 400 pour un domaine
+   * malformé : on traduit les deux en `{ found: false }` plutôt que de lever
+   * une exception, conformément au contrat de la méthode.
    */
   public async resolveCustomDomain(domain: string): Promise<DomainResolutionResponse> {
     try {
@@ -227,7 +274,7 @@ export class VitrineModule {
         params: { domain }
       });
     } catch (err) {
-      if (err instanceof RestorinoApiError && err.status === 404) {
+      if (err instanceof RestorinoApiError && (err.status === 404 || err.status === 400)) {
         return { found: false, domain };
       }
       throw err;

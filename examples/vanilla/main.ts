@@ -174,7 +174,8 @@ async function checkout(): Promise<void> {
       customerEmail,
       customerPhone,
       deliveryMethod: 'takeout',   // 'delivery' | 'takeout' | 'dine-in'
-      paymentMethod: 'cash',       // 'card' | 'cash' | 'paypal' | 'stripe' | 'mobile'
+      paymentMethod: 'cash',       // 'card' | 'cash' | 'paypal' | 'mobile'
+      termsAccepted: true,         // required: otherwise 400 TERMS_NOT_ACCEPTED
       items: [...cart.values()].map(({ product, quantity }) => ({
         productId: product.id ?? '',
         productName: product.name,
@@ -189,7 +190,7 @@ async function checkout(): Promise<void> {
     cart.clear();
     renderCart();
     button.disabled = false;
-    startTracking(order.id, { customerEmail, customerPhone });
+    startTracking(order.id);
   } catch (error) {
     button.disabled = false;
     showError(error);
@@ -213,15 +214,11 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   PENDING_VERIFICATION: 'En attente de vérification'
 };
 
-function startTracking(
-  orderId: string,
-  verification: { customerEmail: string; customerPhone: string }
-): void {
+function startTracking(orderId: string): void {
   stopTracking?.();
 
   stopTracking = api.orders.watchOrder(
     orderId,
-    verification,
     (tracking) => {
       $('status').textContent = STATUS_LABELS[tracking.status] ?? tracking.status;
     },

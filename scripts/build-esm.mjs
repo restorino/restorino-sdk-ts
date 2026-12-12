@@ -42,7 +42,9 @@ function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) walk(full);
-    else if (entry.name.endsWith('.js')) rewrite(full);
+    // `.d.ts` needs the same rewrite: a Node16 consumer resolves
+    // `./types` in a declaration file only if the specifier ends in `.js`.
+    else if (entry.name.endsWith('.js') || entry.name.endsWith('.d.ts')) rewrite(full);
   }
 }
 

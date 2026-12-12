@@ -172,18 +172,6 @@ export interface Page<T> {
 }
 
 /**
- * Erreur API standard renvoyée par le backend Restorino.
- */
-export interface ApiError {
-  status: number;
-  error: string;
-  message: string;
-  field?: string;
-  path?: string;
-  timestamp?: string;
-}
-
-/**
  * Réponse générique avec message.
  */
 export interface MessageResponse {

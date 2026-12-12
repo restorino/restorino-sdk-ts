@@ -6,8 +6,8 @@ import {
   OrderResponse,
   OrderStatus,
   OrderTrackingResponse,
-  OrderTrackingVerification,
-  CancelOrderRequest,
+  TrackOrderOptions,
+  CancelOrderOptions,
   DeliveryEstimateResponse,
   EstimateDeliveryRequest,
   CustomerLocation,
@@ -15,6 +15,8 @@ import {
   ReservationResponse,
   ReservationTrackingVerification,
   CancelReservationRequest,
+  StageCartRequest,
+  StagedCartResponse,
   PublicRestaurantSettingsResponse
 } from '../types/orders';
 import { PublicMenuResponse } from '../types/vitrine';
@@ -99,44 +101,38 @@ export class OrdersModule {
   }
 
   /**
-   * Suivi public d'une commande par son ID avec vérification 2 facteurs (anti-IDOR: email + phone).
+   * Suivi public d'une commande par son ID ou son numéro.
+   *
+   * Authentification par le cookie client `customer_token` : le backend
+   * n'accepte plus de double facteur email + téléphone (ces paramètres étaient
+   * ignorés, ce qui rendait le suivi invité définitivement 401). `requiresAuth`
+   * permet au transport de rafraîchir la session sur 401.
    */
   public async trackOrder(
     orderId: string,
-    verification: OrderTrackingVerification,
-    restaurantId?: string
+    options: TrackOrderOptions = {}
   ): Promise<OrderTrackingResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
+    const target = this.resolveRestaurantId(options.restaurantId);
     return this.http.request<OrderTrackingResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/${encodeURIComponent(orderId)}/track`,
-      {
-        method: 'GET',
-        params: {
-          customerEmail: verification.customerEmail,
-          customerPhone: verification.customerPhone
-        }
-      }
+      { method: 'GET', requiresAuth: true }
     );
   }
 
   /**
-   * Annulation de commande par le client avec vérification 2 facteurs (anti-IDOR: email + phone).
+   * Annulation de commande par le client authentifié (cookie `customer_token`).
    */
   public async cancelOrder(
     orderId: string,
-    verification: CancelOrderRequest,
-    restaurantId?: string
+    options: CancelOrderOptions = {}
   ): Promise<OrderResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
+    const target = this.resolveRestaurantId(options.restaurantId);
     return this.http.request<OrderResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/${encodeURIComponent(orderId)}/cancel`,
       {
         method: 'POST',
-        params: {
-          customerEmail: verification.customerEmail,
-          customerPhone: verification.customerPhone,
-          reason: verification.reason
-        }
+        requiresAuth: true,
+        params: options.reason ? { reason: options.reason } : undefined
       }
     );
   }
@@ -154,12 +150,48 @@ export class OrdersModule {
 
   /**
    * Menu du restaurant pour la page de commande.
+   * `locale` (`fr`|`en`|`ar`) doit être publiée, sinon 404 `LOCALE_NOT_PUBLISHED`.
    */
-  public async getOrderingMenu(restaurantId?: string): Promise<PublicMenuResponse> {
+  public async getOrderingMenu(restaurantId?: string, locale?: 'fr' | 'en' | 'ar'): Promise<PublicMenuResponse> {
     const target = this.resolveRestaurantId(restaurantId);
     return this.http.request<PublicMenuResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/menu`,
-      { method: 'GET' }
+      { method: 'GET', params: locale ? { locale } : undefined }
+    );
+  }
+
+  /**
+   * Met un panier en cours de côté (abandon de checkout) et renvoie un
+   * `recoveryToken` pour le restaurer plus tard.
+   */
+  public async stageCart(cart: StageCartRequest, restaurantId?: string): Promise<StagedCartResponse> {
+    // Le backend exige au moins un contact pour pouvoir restaurer le panier :
+    // le type les laisse optionnels, mais l'appel sans contact échoue toujours.
+    if (!cart || (!cart.customerEmail && !cart.customerPhone)) {
+      throw new RestorinoApiError(
+        400,
+        'customerEmail ou customerPhone est requis pour mettre un panier de côté.',
+        'MISSING_CONTACT'
+      );
+    }
+    const target = this.resolveRestaurantId(restaurantId);
+    return this.http.request<StagedCartResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/cart/stage`,
+      { method: 'POST', body: cart }
+    );
+  }
+
+  /**
+   * Restaure un panier mis de côté à partir de son `recoveryToken`.
+   */
+  public async restoreCart(recoveryToken: string, restaurantId?: string): Promise<StagedCartResponse> {
+    const target = this.resolveRestaurantId(restaurantId);
+    if (!recoveryToken) {
+      throw new RestorinoApiError(400, 'recoveryToken est requis.', 'MISSING_RECOVERY_TOKEN');
+    }
+    return this.http.request<StagedCartResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/orders/cart/restore`,
+      { method: 'GET', params: { token: recoveryToken } }
     );
   }
 
@@ -244,7 +276,6 @@ export class OrdersModule {
    */
   public watchOrder(
     orderId: string,
-    verification: OrderTrackingVerification,
     callback: (status: OrderTrackingResponse) => void,
     options: {
       intervalMs?: number;
@@ -279,7 +310,7 @@ export class OrdersModule {
     const poll = async () => {
       if (stopped) return;
       try {
-        const tracking = await this.trackOrder(orderId, verification, options.restaurantId);
+        const tracking = await this.trackOrder(orderId, { restaurantId: options.restaurantId });
         if (stopped) return;
         consecutiveErrors = 0;
         callback(tracking);

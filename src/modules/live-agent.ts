@@ -3,6 +3,7 @@
 import { HttpClient, RestorinoApiError } from '../http/http-client';
 import {
   LiveAgentAudioMeta,
+  LiveAgentCloseInfo,
   LiveAgentSessionConfig,
   LiveAgentStatus,
   LiveAgentClientAction,
@@ -18,7 +19,8 @@ const NON_ACTION_FRAMES = new Set([
   'TRANSCRIPT',
   'STATUS',
   'INTERRUPTED',
-  'SESSION_ENDED'
+  'SESSION_ENDED',
+  'TTS_UNAVAILABLE'
 ]);
 
 function isRecord(value: unknown): value is Record<string, any> {
@@ -157,6 +159,9 @@ export class LiveAgentSession {
       };
 
       this.ws.onmessage = (event: MessageEvent) => {
+        // Un cadre en vol après `disconnect()` ne doit pas ressusciter
+        // l'état (`SPEAKING` après `DISCONNECTED`).
+        if (this.closed) return;
         if (typeof event.data === 'string') {
           try {
             const data = JSON.parse(event.data);
@@ -187,10 +192,22 @@ export class LiveAgentSession {
               this.emit('interrupted');
               this.updateStatus('INTERRUPTED');
             } else if (data.type === 'SESSION_ENDED') {
-              const reason = typeof data.reason === 'string' ? data.reason : undefined;
+              // Le handler serveur envoie `message` (et non `reason`)
+              // (`LiveAgentWebSocketHandler` : event.put("message", reason)).
+              const reason =
+                typeof data.message === 'string'
+                  ? data.message
+                  : (typeof data.reason === 'string' ? data.reason : undefined);
               if (this.config.onSessionEnded) this.config.onSessionEnded(reason);
               this.emit('sessionEnded', reason);
               this.updateStatus('DISCONNECTED');
+            } else if (data.type === 'TTS_UNAVAILABLE') {
+              // Le serveur bascule en réponse texte seule quand la voix
+              // neuronale est indisponible : sans ce signal, le client attend
+              // une piste audio qui ne viendra jamais.
+              const err = new Error(String(data.message || 'neural_voice_unavailable'));
+              if (this.config.onTtsUnavailable) this.config.onTtsUnavailable(err);
+              this.emit('ttsUnavailable', err);
             } else if (data.type === 'ERROR' || data.error) {
               // Les erreurs serveur (`{"error":"SESSION_GRANT_REQUIRED"}`) n'ont
               // ni `type` ni `action` : sans cette branche elles étaient ignorées.
@@ -244,14 +261,23 @@ export class LiveAgentSession {
       };
 
       this.ws.onclose = (event: CloseEvent) => {
-        if (!this.closed && event && event.code === 4001) {
-          const reason = event.reason || undefined;
+        const code = typeof event?.code === 'number' ? event.code : 1006;
+        const reason =
+          typeof event?.reason === 'string' && event.reason.length > 0 ? event.reason : undefined;
+        const info: LiveAgentCloseInfo = { code, reason };
+
+        // 4001 = fin de session décidée par le serveur (durée max, inactivité).
+        if (!this.closed && code === 4001) {
           if (this.config.onSessionEnded) this.config.onSessionEnded(reason);
           this.emit('sessionEnded', reason);
         }
         this.updateStatus('DISCONNECTED');
-        if (this.config.onClose) this.config.onClose();
-        this.emit('close');
+        if (this.config.onClose) this.config.onClose(info);
+        this.emit('close', info);
+        // Session terminée : plus aucun événement ne sera émis. Conserver les
+        // abonnements retenait toutes les fermetures (et leurs contextes)
+        // jusqu'à la fin de vie de la page.
+        this.listeners.clear();
         this.ws = null;
       };
     } catch (e: any) {
@@ -281,8 +307,10 @@ export class LiveAgentSession {
    * Envoie une invite textuelle à l'agent vocal.
    */
   public sendText(text: string): void {
-    this.updateStatus('THINKING');
+    // Envoyer d'abord : si le socket est fermé, `sendJson` lève et l'état
+    // reste celui d'avant au lieu d'afficher `THINKING` pour rien.
     this.sendJson({ type: 'TEXT', text });
+    this.updateStatus('THINKING');
   }
 
   /**
@@ -452,7 +480,12 @@ export class LiveAgentModule {
       const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
       const wsProtocol = origin.startsWith('https') ? 'wss' : 'ws';
       const host = origin.replace(/^https?:\/\//, '').replace(/\/+$/, '');
-      const path = base.replace(/^\/+/, '').replace(/\/+$/, '');
+      const path = base
+        .replace(/^\/+/, '')
+        .replace(/\/+$/, '')
+        // Un proxy Next.js expose un préfixe de chemin : le socket est monté
+        // sur le chemin public dédié, jamais sous le préfixe de l'API HTTP.
+        .replace(/\/(api|ws)$/i, '');
       return `${wsProtocol}://${host}${path ? `/${path}` : ''}`;
     }
 
@@ -460,6 +493,7 @@ export class LiveAgentModule {
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.search = '';
     url.hash = '';
+    url.pathname = url.pathname.replace(/\/(api|ws)$/i, '').replace(/\/+$/, '');
     return url.toString().replace(/\/+$/, '');
   }
 

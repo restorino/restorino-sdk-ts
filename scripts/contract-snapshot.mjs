@@ -91,7 +91,9 @@ const ENDPOINTS = [
   ['POST', '/api/customers/google-review/claim'],
   ['POST', '/api/customers/google-review/upload-proof'],
   ['GET', '/api/public/deliveries/track/{trackingNumber}'],
-  ['POST', '/api/public/live-agent/{restaurantSlug}/session']
+  ['POST', '/api/public/live-agent/{restaurantSlug}/session'],
+  ['POST', '/api/public/restaurants/{restaurantId}/orders/cart/stage'],
+  ['GET', '/api/public/restaurants/{restaurantId}/orders/cart/restore']
 ];
 
 /** DTOs the SDK types mirror. */
@@ -164,17 +166,23 @@ function summarize(schema, depth = 0, components = {}) {
   }
 
   const properties = {};
+  const enums = {};
   for (const key of Object.keys(merged.properties ?? {}).sort()) {
     const value = merged.properties[key];
     properties[key] = value?.$ref ? `ref:${value.$ref.split('/').pop()}`
       : value?.type === 'array' ? `array:${value.items?.$ref ? value.items.$ref.split('/').pop() : (value.items?.type ?? 'any')}`
       : (value?.type ?? 'object');
+    if (Array.isArray(value?.enum)) enums[key] = [...value.enum];
   }
 
-  return {
+  const result = {
     required: [...new Set(merged.required ?? [])].sort(),
     properties
   };
+  // Additive: existing assertions compare `properties[key]` strings, so the
+  // enum catalog can be captured without changing that contract.
+  if (Object.keys(enums).length > 0) result.enums = enums;
+  return result;
 }
 
 const args = parseArgs(process.argv.slice(2));
@@ -199,12 +207,25 @@ for (const [method, endpoint] of ENDPOINTS) {
     continue;
   }
 
-  const requestSkill = operation.requestBody?.content?.['application/json']?.schema
-    ?? operation.requestBody?.content?.['multipart/form-data']?.schema;
+  // springdoc emits `*/*` or a vendor media type for many handlers; only
+  // reading `application/json` silently captured 0/73 response bodies.
   const responseKey = Object.keys(operation.responses ?? {}).find((code) => /^2\d\d$/.test(code));
-  const responseSkill = responseKey
-    ? operation.responses[responseKey]?.content?.['application/json']?.schema
-    : undefined;
+  const pickResponseSchema = () => {
+    const content = responseKey ? operation.responses[responseKey]?.content : undefined;
+    if (!content) return undefined;
+    const media =
+      content['application/json'] ??
+      content['*/*'] ??
+      Object.values(content)[0];
+    return media?.schema;
+  };
+
+  const requestContent = operation.requestBody?.content ?? {};
+  const requestSkill =
+    requestContent['application/json']?.schema ??
+    requestContent['multipart/form-data']?.schema ??
+    Object.values(requestContent)[0]?.schema;
+  const responseSkill = pickResponseSchema();
 
   endpoints[`${method} ${endpoint}`] = {
     request: summarize(requestSkill, 0, components),
@@ -239,7 +260,20 @@ fs.mkdirSync(path.dirname(outFile), { recursive: true });
 fs.writeFileSync(outFile, `${JSON.stringify(snapshot, null, 2)}\n`);
 
 console.log(`✅ contract snapshot → ${path.relative(process.cwd(), outFile)}`);
+const capturedResponses = Object.values(endpoints).filter((entry) => entry.response).length;
 console.log(`   endpoints: ${Object.keys(endpoints).length} captured, ${missingEndpoints.length} missing`);
+console.log(`   responses: ${capturedResponses}/${Object.keys(endpoints).length} captured`);
 console.log(`   schemas:   ${Object.keys(schemas).length} captured, ${missingSchemas.length} missing`);
 if (missingEndpoints.length) console.log(`   ⚠️  ${missingEndpoints.join('\n      ')}`);
 if (missingSchemas.length) console.log(`   ⚠️  schemas: ${missingSchemas.join(', ')}`);
+
+// A snapshot that silently loses endpoints, schemas or every response body is
+// worse than no snapshot: the drift tests would keep passing on stale data.
+if (missingEndpoints.length > 0 || missingSchemas.length > 0) {
+  console.error('❌ Snapshot incomplete: the SDK references routes/schemas the backend does not expose.');
+  process.exit(1);
+}
+if (capturedResponses === 0) {
+  console.error('❌ No response schema captured — the summarizer is not reading this spec shape.');
+  process.exit(1);
+}

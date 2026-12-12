@@ -13,18 +13,39 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
+/** Exports conditions may nest (`import`/`require` → `types`/`default`). */
+function flattenConditions(value) {
+  if (typeof value === 'string') return [value];
+  if (value && typeof value === 'object') return Object.values(value).flatMap(flattenConditions);
+  return [];
+}
+
 test('Packaging: declared entry points exist on disk', () => {
   const declared = new Set([
     pkg.main,
     pkg.module,
     pkg.types,
-    ...Object.values(pkg.exports['.'])
+    ...flattenConditions(pkg.exports['.'])
   ]);
 
   for (const entry of declared) {
     assert.ok(entry, 'package.json declares an empty entry point');
     const absolute = path.join(root, entry);
     assert.ok(fs.existsSync(absolute), `declared entry point is missing: ${entry}`);
+  }
+});
+
+test('Packaging: the ESM entry ships its own type declarations', () => {
+  const dtsPath = path.join(root, 'dist/esm/index.d.ts');
+  assert.ok(fs.existsSync(dtsPath), 'dist/esm/index.d.ts must exist for ESM consumers');
+
+  // Node16/NodeNext only resolve a relative specifier in a .d.ts when it ends
+  // in `.js`: an extensionless `./types` would break `import` typing.
+  const source = fs.readFileSync(dtsPath, 'utf8');
+  const specifiers = [...source.matchAll(/from ['"](\.[^'"]+)['"]/g)].map((m) => m[1]);
+  assert.ok(specifiers.length > 0, 'the ESM declaration must re-export the tree');
+  for (const specifier of specifiers) {
+    assert.match(specifier, /\.js$/, `ESM declaration specifier must end in .js: ${specifier}`);
   }
 });
 

@@ -74,20 +74,32 @@ export interface RequestOptions {
  */
 export class HttpClient {
   private config: RestorinoClientConfig;
+  /**
+   * Périmètre figé à la construction. `config.scope` reste exposé pour
+   * l'observabilité, mais le garde lit ce champ : une écriture directe dans
+   * `http.config.scope` ne peut pas élargir le périmètre.
+   */
+  private readonly enforcedScope: 'storefront' | 'all';
   private token: string | null = null;
   private refreshToken: string | null = null;
-  private tokenStorageKey: string;
-  private refreshTokenStorageKey: string;
-  private deviceFingerprintStorageKey: string;
   private ephemeralFingerprint: string | null = null;
   private refreshPromise: Promise<boolean> | null = null;
   /** Incrémenté à chaque fermeture de session (voir `clearTokens`). */
   private sessionGeneration = 0;
+  /** Empêche une rafale de POST /api/auth/refresh après un échec. */
+  private refreshBlockedUntil = 0;
+  /** Vrai après une expiration/fermeture : supprime les tentatives de refresh. */
+  private sessionDead = false;
   /** Compteur local, garantit l'unicité des clés d'idempotence sans CSPRNG. */
   private idempotencyCounter = 0;
 
   /** Taille maximale lue sur un corps de réponse d'erreur (8 Kio). */
   private static readonly MAX_ERROR_BODY_BYTES = 8192;
+  private static readonly DEFAULT_TOKEN_KEY = 'restorino_customer_token';
+  private static readonly DEFAULT_REFRESH_TOKEN_KEY = 'restorino_customer_refresh_token';
+  private static readonly DEFAULT_FINGERPRINT_KEY = 'restorino_device_fingerprint';
+  /** Durée pendant laquelle un refresh échoué n'est pas retenté. */
+  private static readonly REFRESH_BACKOFF_MS = 30000;
 
   /**
    * Valide `baseUrl` : seuls les absolus http(s) et les chemins racine
@@ -146,9 +158,7 @@ export class HttpClient {
       // Défaut explicite : le contrat storefront ne peut pas être désactivé par omission.
       scope: config?.scope === 'all' ? 'all' : 'storefront'
     };
-    this.tokenStorageKey = config.tokenStorageKey || 'restorino_customer_token';
-    this.refreshTokenStorageKey = config.refreshTokenStorageKey || 'restorino_customer_refresh_token';
-    this.deviceFingerprintStorageKey = config.deviceFingerprintStorageKey || 'restorino_device_fingerprint';
+    this.enforcedScope = this.config.scope === 'all' ? 'all' : 'storefront';
     this.token = this.loadToken();
     this.refreshToken = this.loadRefreshToken();
   }
@@ -172,7 +182,11 @@ export class HttpClient {
    */
   public setToken(token: string | null): void {
     this.token = token;
-    this.persistValue(this.tokenStorageKey, token);
+    if (token) {
+      this.refreshBlockedUntil = 0;
+      this.sessionDead = false;
+    }
+    this.persistValue(this.tokenStorageKey(), token);
   }
 
   /**
@@ -180,7 +194,11 @@ export class HttpClient {
    */
   public setRefreshToken(refreshToken: string | null): void {
     this.refreshToken = refreshToken;
-    this.persistValue(this.refreshTokenStorageKey, refreshToken);
+    if (refreshToken) {
+      this.refreshBlockedUntil = 0;
+      this.sessionDead = false;
+    }
+    this.persistValue(this.refreshTokenStorageKey(), refreshToken);
   }
 
   /**
@@ -194,9 +212,25 @@ export class HttpClient {
   }
 
   /**
-   * Supprime le token de session.
+   * Réarme la session après une authentification réussie.
+   *
+   * En mode cookies le backend ne renvoie aucun token local : sans cet appel,
+   * la session resterait marquée « morte » après un `clearTokens()` de login et
+   * aucun refresh ultérieur ne serait tenté.
+   */
+  public markSessionActive(): void {
+    this.sessionDead = false;
+    this.refreshBlockedUntil = 0;
+  }
+
+  /**
+   * Supprime le token d'accès.
+   *
+   * Incrémente la génération de session pour qu'un rafraîchissement en vol ne
+   * puisse pas réinstaller le jeton qui vient d'être retiré.
    */
   public clearToken(): void {
+    this.sessionGeneration++;
     this.setToken(null);
   }
 
@@ -208,6 +242,8 @@ export class HttpClient {
    */
   public clearTokens(): void {
     this.sessionGeneration++;
+    this.refreshBlockedUntil = Date.now() + HttpClient.REFRESH_BACKOFF_MS;
+    this.sessionDead = true;
     this.setToken(null);
     this.setRefreshToken(null);
   }
@@ -234,15 +270,19 @@ export class HttpClient {
 
     const previousTenant = this.config.tenantId;
     const previousRestaurant = this.config.restaurantId;
+    const previousBaseUrl = this.config.baseUrl;
     this.config = { ...this.config, ...safeConfig };
 
-    // Changer de contexte tenant/restaurant sans invalider la session laisse
-    // en place un JWT appartenant à l'ancien tenant (fuite inter-tenant côté UI,
-    // requêtes rejetées par le backend).
-    if (
+    // Changer de contexte tenant/restaurant, ou d'origine, sans invalider la
+    // session laisse en place un JWT appartenant à l'ancien contexte (fuite
+    // inter-tenant) — pire, changer `baseUrl` enverrait le Bearer et
+    // l'empreinte d'appareil à un hôte tiers.
+    const contextChanged =
       (safeConfig.tenantId !== undefined && safeConfig.tenantId !== previousTenant) ||
-      (safeConfig.restaurantId !== undefined && safeConfig.restaurantId !== previousRestaurant)
-    ) {
+      (safeConfig.restaurantId !== undefined && safeConfig.restaurantId !== previousRestaurant);
+    const originChanged = safeConfig.baseUrl !== undefined && safeConfig.baseUrl !== previousBaseUrl;
+
+    if (contextChanged || originChanged) {
       this.clearTokens();
     }
   }
@@ -253,6 +293,9 @@ export class HttpClient {
   public getConfig(): RestorinoClientConfig {
     return {
       ...this.config,
+      // Rapporte le périmètre réellement appliqué : si `config.scope` a été
+      // modifié à la main, le garde continue d'utiliser `enforcedScope`.
+      scope: this.enforcedScope,
       defaultHeaders: this.config.defaultHeaders ? { ...this.config.defaultHeaders } : undefined
     };
   }
@@ -332,12 +375,24 @@ export class HttpClient {
     }
   }
 
+  private tokenStorageKey(): string {
+    return this.config.tokenStorageKey || HttpClient.DEFAULT_TOKEN_KEY;
+  }
+
+  private refreshTokenStorageKey(): string {
+    return this.config.refreshTokenStorageKey || HttpClient.DEFAULT_REFRESH_TOKEN_KEY;
+  }
+
+  private deviceFingerprintStorageKey(): string {
+    return this.config.deviceFingerprintStorageKey || HttpClient.DEFAULT_FINGERPRINT_KEY;
+  }
+
   private loadToken(): string | null {
-    return this.loadStoredValue(this.tokenStorageKey);
+    return this.loadStoredValue(this.tokenStorageKey());
   }
 
   private loadRefreshToken(): string | null {
-    return this.loadStoredValue(this.refreshTokenStorageKey);
+    return this.loadStoredValue(this.refreshTokenStorageKey());
   }
 
   /**
@@ -349,14 +404,22 @@ export class HttpClient {
       return this.refreshPromise;
     }
 
-    const currentRefreshToken = this.refreshToken;
-    const cookieMode = this.credentialsMode() !== 'omit';
-
-    if (!currentRefreshToken && !cookieMode) {
+    // Après un échec, ne pas transformer chaque requête protégée en nouveau
+    // POST /api/auth/refresh : sans cette borne, une session morte génère une
+    // requête de refresh par poll, indéfiniment.
+    if (this.sessionDead || Date.now() < this.refreshBlockedUntil) {
       return false;
     }
 
-    this.refreshPromise = (async () => {
+    // Le refresh est **cookie-only** : le backend ne lit ni corps ni en-tête.
+    // Sans transport de cookies (credentials `omit`, ou `same-origin` vers une
+    // autre origine), l'appel est voué au 401 et ne ferait qu'annoncer à tort
+    // une session expirée.
+    if (!this.refreshTransportAvailable()) {
+      return false;
+    }
+
+    const runRefresh = async (): Promise<boolean> => {
       const generation = this.sessionGeneration;
       try {
         // Le backend lit le refresh token **uniquement** dans le cookie
@@ -384,6 +447,7 @@ export class HttpClient {
         // le prendre pour tel rejouerait la requête avec les mêmes jetons et
         // masquerait la vraie cause derrière un 401 secondaire.
         if (refreshResponse && refreshResponse.success === false) {
+          this.refreshBlockedUntil = Date.now() + HttpClient.REFRESH_BACKOFF_MS;
           return false;
         }
 
@@ -396,8 +460,10 @@ export class HttpClient {
 
         // Le backend rafraîchit à partir des cookies HttpOnly et répond
         // `{success:true}` sans renvoyer de token : un 2xx = session renouvelée.
+        this.refreshBlockedUntil = 0;
         return true;
       } catch {
+        this.refreshBlockedUntil = Date.now() + HttpClient.REFRESH_BACKOFF_MS;
         if (this.config.onRefreshTokenFailed) {
           this.config.onRefreshTokenFailed();
         }
@@ -405,9 +471,37 @@ export class HttpClient {
       } finally {
         this.refreshPromise = null;
       }
-    })();
+    };
+
+    // Web Locks serialise rotation across tabs. Without it, two tabs rotating
+    // the same refresh cookie trip reuse detection and revoke the whole family.
+    // The API is optional: unsupported runtimes keep the single-tab behaviour.
+    const locks = (globalThis as any)?.navigator?.locks;
+    this.refreshPromise = locks?.request
+      ? (locks.request('restorino-token-refresh', runRefresh) as Promise<boolean>)
+      : runRefresh();
 
     return this.refreshPromise;
+  }
+
+  /**
+   * Un refresh ne peut aboutir que si le navigateur enverra le cookie
+   * `customer_refresh_token` à cet appel.
+   */
+  private refreshTransportAvailable(): boolean {
+    const mode = this.credentialsMode();
+    if (mode === 'omit') return false;
+    if (mode !== 'same-origin') return true;
+
+    // `same-origin` : le cookie n'est envoyé que si baseUrl partage l'origine
+    // de la page. Une baseUrl relative est, par construction, même-origine.
+    if (!this.config.baseUrl) return true;
+    if (typeof window === 'undefined') return false;
+    try {
+      return new URL(this.config.baseUrl, window.location.href).origin === window.location.origin;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -427,9 +521,13 @@ export class HttpClient {
   ): Promise<T> {
     const method = options.method || 'GET';
     const isIdempotent = method === 'GET' || method === 'HEAD';
-    const maxRetries = options.retries !== undefined
-      ? options.retries
-      : (isIdempotent ? (this.config.retries ?? 0) : 0);
+    // `options.retries` ne doit jamais rendre rejouable une mutation non
+    // idempotente sans clé : un 504 signifie « l'écriture a peut-être été
+    // appliquée ». Une mutation n'est rejouable que si l'appelant fournit une
+    // `Idempotency-Key` (le backend renvoie alors la réponse d'origine).
+    const maxRetries = isIdempotent
+      ? (options.retries !== undefined ? options.retries : (this.config.retries ?? 0))
+      : (options.idempotencyKey ? (options.retries ?? 0) : 0);
     const baseRetryDelay = options.retryDelayMs !== undefined
       ? options.retryDelayMs
       : (this.config.retryDelayMs ?? 300);
@@ -494,7 +592,10 @@ export class HttpClient {
         // Rejouer un POST sans clé peut dupliquer une écriture partiellement appliquée.
         const isConflict = err instanceof RestorinoApiError && err.status === 409;
         const conflictReplaySafe = isIdempotent || Boolean(options.idempotencyKey);
-        const canRetryConflict = isConflict && conflictReplaySafe && attempt < 2;
+        // Le budget 409 est un sous-ensemble du budget de réessai, pas un
+        // budget parallèle : `retries: 0` ne doit pas produire un rejeu.
+        const canRetryConflict =
+          isConflict && conflictReplaySafe && attempt < Math.min(maxRetries, 2);
 
         if ((!isTransient && !canRetryConflict) || (!canRetryConflict && attempt >= maxRetries)) {
           throw err;
@@ -527,7 +628,7 @@ export class HttpClient {
     // Périmètre : le SDK storefront ne peut appeler que la surface publique et
     // l'espace client. Tout le reste est refusé AVANT quel appel réseau, y
     // compris via l'échappatoire `http.request()`.
-    if (this.config.scope !== 'all' && !isStorefrontEndpoint(endpoint)) {
+    if (this.enforcedScope !== 'all' && !isStorefrontEndpoint(endpoint)) {
       throw new RestorinoApiError(
         403,
         `Endpoint hors périmètre storefront : ${endpoint}`,
@@ -538,43 +639,45 @@ export class HttpClient {
     const controller = new AbortController();
     const effectiveTimeout = timeoutMs !== undefined ? timeoutMs : (this.config.timeoutMs ?? 30000);
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
 
     if (effectiveTimeout > 0) {
       timer = setTimeout(() => {
+        timedOut = true;
         controller.abort(new Error(`Délai d'attente dépassé (${effectiveTimeout}ms).`));
       }, effectiveTimeout);
     }
 
-    let onCallerAbort: (() => void) | null = null;
-    if (callerSignal) {
-      if (callerSignal.aborted) {
-        controller.abort(callerSignal.reason);
-      } else {
-        onCallerAbort = () => controller.abort(callerSignal.reason);
-        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-      }
-    }
-
     const url = this.buildUrl(endpoint, params);
     const isIdempotentMethod = method === 'GET' || method === 'HEAD';
+    const hasBody = body !== undefined && body !== null;
+
+    if (isIdempotentMethod && hasBody) {
+      if (timer) clearTimeout(timer);
+      throw new RestorinoApiError(
+        400,
+        'Une requête GET/HEAD ne peut pas porter de corps.',
+        'INVALID_REQUEST'
+      );
+    }
 
     const headers: Record<string, string> = { Accept: 'application/json' };
     this.mergeHeaders(headers, this.config.defaultHeaders);
     this.mergeHeaders(headers, customHeaders);
 
-    if (!isFormData && body && method !== 'GET') {
-      headers['Content-Type'] = 'application/json';
+    if (!isFormData && hasBody && method !== 'GET') {
+      this.setHeader(headers, 'Content-Type', 'application/json');
     }
 
     this.applyTenantHeaders(headers);
 
     const deviceFingerprint = this.getDeviceFingerprint();
     if (deviceFingerprint) {
-      headers['X-Device-Fingerprint'] = deviceFingerprint;
+      this.setHeader(headers, 'X-Device-Fingerprint', deviceFingerprint);
     }
 
     if (options.idempotencyKey) {
-      headers['Idempotency-Key'] = this.sanitizeHeaderValue(options.idempotencyKey);
+      this.setHeader(headers, 'Idempotency-Key', this.sanitizeHeaderValue(options.idempotencyKey));
     }
 
     // Double-submit CSRF : le backend publie le jeton dans le cookie lisible
@@ -582,12 +685,12 @@ export class HttpClient {
     if (!isIdempotentMethod && this.config.csrf !== false) {
       const csrfToken = this.readCookie('XSRF-TOKEN');
       if (csrfToken) {
-        headers['X-XSRF-TOKEN'] = this.sanitizeHeaderValue(csrfToken);
+        this.setHeader(headers, 'X-XSRF-TOKEN', this.sanitizeHeaderValue(csrfToken));
       }
     }
 
     if (this.token) {
-      headers['Authorization'] = `Bearer ${this.sanitizeHeaderValue(this.token)}`;
+      this.setHeader(headers, 'Authorization', `Bearer ${this.sanitizeHeaderValue(this.token)}`);
     } else if (requiresAuth && this.credentialsMode() === 'omit') {
       // Sans token et sans cookies, aucun moyen de s'authentifier : on échoue
       // localement plutôt que d'émettre un appel voué au 401.
@@ -595,10 +698,23 @@ export class HttpClient {
       throw new RestorinoApiError(401, 'Authentification requise pour cette action.', 'UNAUTHORIZED');
     }
 
+    // Enregistré après le contrôle d'authentification local : un `throw`
+    // antérieur laissait le listener sur un AbortSignal longue durée
+    // (accumulation + avertissements MaxListeners sous Node).
+    let onCallerAbort: (() => void) | null = null;
+    if (callerSignal) {
+      if (callerSignal.aborted) {
+        if (timer) clearTimeout(timer);
+        throw new RestorinoApiError(0, 'Requête annulée.', 'REQUEST_ABORTED');
+      }
+      onCallerAbort = () => controller.abort(callerSignal.reason);
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+
     const fetchOptions: RequestInit = {
       method,
       headers,
-      body: isFormData ? body : (body ? JSON.stringify(body) : undefined),
+      body: isFormData ? body : (hasBody ? JSON.stringify(body) : undefined),
       credentials: this.credentialsMode(),
       signal: controller.signal
     };
@@ -615,7 +731,16 @@ export class HttpClient {
       response = await fetch(url, fetchOptions);
     } catch (networkError: any) {
       if (networkError?.name === 'AbortError' || controller.signal.aborted) {
-        throw new RestorinoApiError(408, networkError?.message || 'La requête a expiré (timeout).', 'REQUEST_TIMEOUT');
+        // Distinguer l'annulation de l'appelant du timeout interne : les deux
+        // passent par `controller.abort`, mais seul le second est un 408.
+        if (timedOut) {
+          throw new RestorinoApiError(
+            408,
+            networkError?.message || 'La requête a expiré (timeout).',
+            'REQUEST_TIMEOUT'
+          );
+        }
+        throw new RestorinoApiError(0, 'Requête annulée.', 'REQUEST_ABORTED');
       }
       throw new RestorinoApiError(0, networkError?.message || 'Impossible de contacter le serveur.', 'NETWORK_ERROR');
     } finally {
@@ -643,9 +768,13 @@ export class HttpClient {
     // la session en cours : on ne réagit que sur les appels authentifiés.
     if (response.status === 401 && requiresAuth) {
       const autoRefreshEnabled = this.config.autoRefreshToken !== false;
-      const canRefresh = this.refreshToken !== null || this.credentialsMode() !== 'omit';
+      const canRefresh =
+        autoRefreshEnabled &&
+        !skipAuthRefresh &&
+        !this.sessionDead &&
+        this.refreshTransportAvailable();
 
-      if (autoRefreshEnabled && !skipAuthRefresh && canRefresh) {
+      if (canRefresh) {
         const refreshed = await this.tryRefreshToken();
         if (refreshed) {
           // Rejouer une seule fois la requête protégée
@@ -656,15 +785,24 @@ export class HttpClient {
         }
       }
 
-      this.clearTokens();
-      if (this.config.onTokenExpired) {
-        this.config.onTokenExpired();
+      // Plusieurs requêtes concurrentes reçoivent le même 401 : seule la
+      // première ferme la session et notifie, sinon `onTokenExpired` est
+      // déclenché N fois pour une seule expiration.
+      if (!this.sessionDead) {
+        this.clearTokens();
+        if (this.config.onTokenExpired) {
+          this.config.onTokenExpired();
+        }
       }
     }
 
     if (!response.ok) {
       await this.handleErrorResponse(response, requestId);
     }
+
+    // Une réponse 2xx prouve que la session est utilisable : réarmer le
+    // refresh pour une éventuelle expiration ultérieure.
+    this.sessionDead = false;
 
     // Gestion des réponses vides (ex: 204 No Content)
     if (response.status === 204) {
@@ -719,6 +857,20 @@ export class HttpClient {
     return this.config.credentials || 'include';
   }
 
+  /**
+   * Écrit un en-tête en supprimant d'abord toute variante de casse existante.
+   * Sans cela, `content-type` fourni par l'appelant + `Content-Type` du SDK
+   * produisent deux clés distinctes, que Fetch fusionne en
+   * `text/plain, application/json` (415 côté serveur).
+   */
+  private setHeader(target: Record<string, string>, name: string, value: string): void {
+    const lower = name.toLowerCase();
+    for (const existing of Object.keys(target)) {
+      if (existing.toLowerCase() === lower) delete target[existing];
+    }
+    target[name] = value;
+  }
+
   private mergeHeaders(target: Record<string, string>, source?: Record<string, string>): void {
     if (!source) return;
     for (const [key, value] of Object.entries(source)) {
@@ -726,7 +878,7 @@ export class HttpClient {
       if (value === undefined || value === null) continue;
       const cleanKey = this.sanitizeHeaderValue(key);
       if (!cleanKey) continue;
-      target[cleanKey] = this.sanitizeHeaderValue(value);
+      this.setHeader(target, cleanKey, this.sanitizeHeaderValue(value));
     }
   }
 
@@ -743,14 +895,19 @@ export class HttpClient {
     const restaurant = this.sanitizeHeaderValue(this.config.restaurantId);
 
     if (tenant) {
-      if (HttpClient.UUID_PATTERN.test(tenant)) headers['x-tenant-id'] = tenant;
-      else headers['x-tenant-slug'] = tenant;
+      if (HttpClient.UUID_PATTERN.test(tenant)) this.setHeader(headers, 'x-tenant-id', tenant);
+      else this.setHeader(headers, 'x-tenant-slug', tenant);
     }
 
     if (restaurant) {
-      if (HttpClient.UUID_PATTERN.test(restaurant)) headers['x-restaurant-id'] = restaurant;
-      else if (!headers['x-tenant-slug']) headers['x-tenant-slug'] = restaurant;
+      if (HttpClient.UUID_PATTERN.test(restaurant)) this.setHeader(headers, 'x-restaurant-id', restaurant);
+      else if (!this.hasHeader(headers, 'x-tenant-slug')) this.setHeader(headers, 'x-tenant-slug', restaurant);
     }
+  }
+
+  private hasHeader(headers: Record<string, string>, name: string): boolean {
+    const lower = name.toLowerCase();
+    return Object.keys(headers).some((key) => key.toLowerCase() === lower);
   }
 
   private readCookie(name: string): string | null {
@@ -781,11 +938,11 @@ export class HttpClient {
     if (this.ephemeralFingerprint) return this.ephemeralFingerprint;
     if (typeof window === 'undefined') return null;
 
-    let stored = this.loadStoredValue(this.deviceFingerprintStorageKey);
+    let stored = this.loadStoredValue(this.deviceFingerprintStorageKey());
     if (!stored) {
       try {
         if (typeof localStorage !== 'undefined') {
-          const raw = localStorage.getItem(this.deviceFingerprintStorageKey);
+          const raw = localStorage.getItem(this.deviceFingerprintStorageKey());
           if (
             raw &&
             typeof raw === 'string' &&
@@ -816,10 +973,10 @@ export class HttpClient {
       return null;
     }
 
-    this.persistValue(this.deviceFingerprintStorageKey, generated);
+    this.persistValue(this.deviceFingerprintStorageKey(), generated);
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(this.deviceFingerprintStorageKey, generated);
+        localStorage.setItem(this.deviceFingerprintStorageKey(), generated);
       }
     } catch {
       // Ignorer si localStorage inaccessible
@@ -987,18 +1144,36 @@ export class HttpClient {
       errorData = { message: response.statusText || 'Erreur inconnue' };
     }
 
+    // Le backend renvoie les erreurs métier dans des EN-TÊTES avec un corps
+    // vide (`Error-Code` + `X-Error-Message`) : les ignorer faisait tomber
+    // TERMS_NOT_ACCEPTED, GPS_COORDINATES_REQUIRED, TABLE_NUMBER_REQUIRED ou
+    // DINE_IN_OUT_OF_RANGE dans un générique « Erreur serveur (400) ».
+    const headerCode = response.headers.get('error-code') || undefined;
+    const headerMessage = response.headers.get('x-error-message') || undefined;
+
     const rawMessage =
       (errorData && typeof errorData.message === 'string' && errorData.message) ||
+      headerMessage ||
       (errorData && typeof errorData.error === 'string' && errorData.error) ||
       `Erreur serveur (${response.status})`;
     const message = rawMessage.slice(0, 1000);
     const errorType =
-      (errorData && typeof errorData.error === 'string' && errorData.error) || 'API_ERROR';
+      (errorData && typeof errorData.error === 'string' && errorData.error) ||
+      headerCode ||
+      'API_ERROR';
     const field = errorData && typeof errorData.field === 'string' ? errorData.field : undefined;
 
     // Borner le corps d'erreur conservé en mémoire : une réponse volumineuse
     // (ou piégée) ne doit pas saturer la heap du client.
     let rawPayload: unknown = errorData;
+    if (
+      errorData &&
+      typeof errorData === 'object' &&
+      Object.keys(errorData).length === 0 &&
+      (headerCode || headerMessage)
+    ) {
+      rawPayload = { error: headerCode, message: headerMessage };
+    }
     try {
       if (JSON.stringify(errorData).length > 8192) {
         rawPayload = { message };

@@ -89,10 +89,13 @@ export class LoyaltyModule {
    * si la requête est rejouée.
    */
   public async claimGoogleReview(data: GoogleReviewClaimRequest, idempotencyKey?: string): Promise<GoogleReviewClaimDTO> {
-    const payload = {
-      reviewerName: data.reviewerName || data.googleReviewerName || '',
-      rating: data.rating ?? data.starRating ?? 5,
-      reviewComment: data.reviewComment || data.commentSnippet,
+    // `reviewerName` est `@NotBlank` côté backend : une chaîne vide n'est pas
+    // « absente », elle produit un 400. On laisse donc le serveur refuser un
+    // appel incomplet au lieu de fabriquer une valeur de repli qui échoue.
+    const payload: GoogleReviewClaimRequest = {
+      reviewerName: data.reviewerName,
+      rating: data.rating,
+      reviewComment: data.reviewComment,
       proofImageUrl: data.proofImageUrl
     };
     return this.http.request<GoogleReviewClaimDTO>('/api/customers/google-review/claim', {

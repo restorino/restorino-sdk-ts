@@ -38,8 +38,15 @@ export class AuthModule {
    * (compatibilité avec les backends en mode Bearer).
    */
   private adoptSession(response?: CustomerAuthResponse | null): void {
+    // Un login remplace la session précédente : sans ce nettoyage, le Bearer
+    // ou le refresh token laissé par un autre compte reste attaché aux
+    // requêtes suivantes (et `getRefreshToken()` renvoie le secret d'autrui).
+    this.http.clearTokens();
     if (response && response.token) {
       this.http.setAuthTokens(response.token, response.refreshToken ?? undefined);
+    } else {
+      // Mode cookies : la session est établie par le cookie, sans token local.
+      this.http.markSessionActive();
     }
   }
 

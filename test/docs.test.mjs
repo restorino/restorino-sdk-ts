@@ -37,6 +37,28 @@ function declaredMethods(relativePath) {
   return names;
 }
 
+test('Docs: exactly two configuration values are required', () => {
+  const env = fs.readFileSync(path.join(root, '.env.example'), 'utf8');
+  const active = env
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
+
+  assert.deepEqual(
+    active.map((line) => line.split('=')[0]).sort(),
+    ['VITE_RESTAURANT_ID', 'VITE_RESTORINO_API_URL'],
+    '.env.example must expose exactly the two required variables'
+  );
+  assert.ok(
+    active.every((line) => !/TENANT/i.test(line)),
+    'tenantId is optional and must not be presented as required'
+  );
+
+  for (const doc of [guide, readme, fs.readFileSync(path.join(root, 'llms.txt'), 'utf8')]) {
+    assert.match(doc, /two (values|config values|variables) are required/i);
+  }
+});
+
 test('Docs: every documented api.<module>.<method>() exists on the client', () => {
   const missing = [];
 

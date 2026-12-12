@@ -156,5 +156,11 @@ test('Contract: search filters keep the names the SDK sends', () => {
   assert.ok(search, 'RestaurantSearchRequest schema disappeared');
   assert.ok('searchTerm' in search.properties, 'searchTerm renamed');
   assert.ok('cuisineType' in search.properties, 'cuisineType renamed');
-  assert.ok(!('query' in search.properties), 'query reappeared in the search DTO');
+
+  // `query` is a real backend compatibility accessor (`getQuery()` maps to
+  // `searchTerm`), so springdoc exposes it. The SDK keeps sending `searchTerm`:
+  // the alias must stay optional and must never replace the canonical field.
+  if ('query' in search.properties) {
+    assert.ok(!search.required.includes('query'), 'query became a required request field');
+  }
 });

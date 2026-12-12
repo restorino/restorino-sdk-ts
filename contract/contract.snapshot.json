@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "totals": {
-    "paths": 706,
-    "schemas": 375
+    "paths": 769,
+    "schemas": 413
   },
   "endpoints": {
     "POST /api/auth/customers/login": {
@@ -120,6 +120,7 @@
           "minRating": "number",
           "openNow": "boolean",
           "priceRange": "integer",
+          "query": "string",
           "radiusKm": "number",
           "searchTerm": "string",
           "sortBy": "string",
@@ -218,10 +219,10 @@
           "deliveryMethod": "string",
           "discount": "number",
           "items": "array:VitrineOrderItemRequest",
+          "locale": "string",
           "marketingConsent": "boolean",
           "orderNotes": "string",
           "paymentMethod": "string",
-          "paymentToken": "string",
           "pointsToRedeem": "integer",
           "preferredDeliveryTime": "string",
           "promoCode": "string",
@@ -231,6 +232,7 @@
           "tableNumber": "string",
           "tableToken": "string",
           "tax": "number",
+          "termsAccepted": "boolean",
           "total": "number"
         }
       },
@@ -473,6 +475,30 @@
     "POST /api/public/live-agent/{restaurantSlug}/session": {
       "request": null,
       "response": null
+    },
+    "POST /api/public/restaurants/{restaurantId}/orders/cart/stage": {
+      "request": {
+        "ref": "StageCartRequest",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "currency": "string",
+          "customerEmail": "string",
+          "customerName": "string",
+          "customerPhone": "string",
+          "deliveryAddress": "string",
+          "deliveryMethod": "string",
+          "items": "array:object",
+          "recoveryToken": "string",
+          "subtotal": "number"
+        }
+      },
+      "response": null
+    },
+    "GET /api/public/restaurants/{restaurantId}/orders/cart/restore": {
+      "request": null,
+      "response": null
     }
   },
   "schemas": {
@@ -556,10 +582,10 @@
         "deliveryMethod": "string",
         "discount": "number",
         "items": "array:VitrineOrderItemRequest",
+        "locale": "string",
         "marketingConsent": "boolean",
         "orderNotes": "string",
         "paymentMethod": "string",
-        "paymentToken": "string",
         "pointsToRedeem": "integer",
         "preferredDeliveryTime": "string",
         "promoCode": "string",
@@ -569,6 +595,7 @@
         "tableNumber": "string",
         "tableToken": "string",
         "tax": "number",
+        "termsAccepted": "boolean",
         "total": "number"
       }
     },
@@ -620,10 +647,12 @@
         "deliveryFee": "number",
         "deliveryInstructions": "string",
         "deliveryMethod": "string",
+        "discountAmount": "number",
         "estimatedDeliveryTime": "string",
         "estimatedTime": "integer",
         "id": "string",
         "items": "array:OrderItemResponse",
+        "locale": "string",
         "orderNumber": "string",
         "orderType": "string",
         "paymentMethod": "string",
@@ -634,6 +663,7 @@
         "subtotal": "number",
         "tableNumber": "string",
         "tax": "number",
+        "tipAmount": "number",
         "total": "number",
         "trackingUrl": "string",
         "updatedAt": "string"
@@ -652,6 +682,8 @@
         "orderId": "string",
         "orderNumber": "string",
         "orderTime": "string",
+        "paymentMethod": "string",
+        "paymentStatus": "string",
         "progress": "array:OrderProgress",
         "restaurant": "ref:RestaurantInfo",
         "status": "string",
@@ -837,6 +869,7 @@
         "minRating": "number",
         "openNow": "boolean",
         "priceRange": "integer",
+        "query": "string",
         "radiusKm": "number",
         "searchTerm": "string",
         "sortBy": "string",

@@ -267,7 +267,6 @@ test('Security: watchOrder gives up after the configured consecutive error budge
     let errors = 0;
     const stop = c.orders.watchOrder(
       'ord-1',
-      { customerEmail: 'a@b.co', customerPhone: '0600000000' },
       () => {},
       { intervalMs: 10, maxConsecutiveErrors: 2, onError: () => { errors++; } }
     );
@@ -295,7 +294,6 @@ test('Security: watchOrder respects the maximum surveillance duration', async ()
   try {
     const stop = c.orders.watchOrder(
       'ord-1',
-      { customerEmail: 'a@b.co', customerPhone: '0600000000' },
       () => {},
       { intervalMs: 10, maxDurationMs: 40 }
     );

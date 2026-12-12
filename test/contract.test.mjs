@@ -140,7 +140,6 @@ test('Contract: watchOrder stops on COMPLETED (a terminal state the old union om
     let received = 0;
     const stop = client.orders.watchOrder(
       'o1',
-      { customerEmail: 'ada@example.com', customerPhone: '0600000000' },
       () => { received++; },
       { intervalMs: 20 }
     );

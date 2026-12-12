@@ -4,7 +4,7 @@
 > Follow it literally. Every method listed here exists in the shipped SDK; every
 > method *not* listed here does not. Read §0 before writing a single line.
 
-Verified against `@restorino/sdk@1.1.0` declarations (`dist/index.d.ts`).
+Verified against `@restorino/sdk@1.3.0` declarations (`dist/index.d.ts`).
 
 ---
 
@@ -76,6 +76,10 @@ VITE_RESTORINO_API_URL=https://api.restorino.com
 VITE_RESTAURANT_ID=9b2f5f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b
 ```
 
+**Exactly two values are required** — `baseUrl` and `restaurantId`. There is no
+other required environment variable, key or tenant id; auth is the HttpOnly
+customer cookie set by the backend.
+
 ---
 
 ## 3. Auth model
@@ -139,7 +143,7 @@ getRestaurant(identifier?: string): Promise<PublicVitrineResponse>
 checkDeliveryZone(latitude: number, longitude: number, restaurantId?: string): Promise<DeliveryZoneCheckResponse>
 getStatus(restaurantId?: string): Promise<RestaurantStatusResponse>
 getReviews(restaurantId?: string, page?: number, size?: number): Promise<RestaurantReviewsResponse>
-getMenu(restaurantId?: string): Promise<PublicMenuResponse>
+getMenu(restaurantId?: string, locale?: 'fr' | 'en' | 'ar'): Promise<PublicMenuResponse>
 getCategoryBySlug(categorySlug: string, tenantOrSlug?: string): Promise<PublicCategory>
 getProductBySlug(categorySlug: string, productSlug: string, tenantOrSlug?: string): Promise<PublicProduct>
 getSeoMeta(tenantOrSlug?: string): Promise<SeoMetaTagsResponse>
@@ -162,15 +166,17 @@ getSchemaOrg(tenantIdOrSubdomain?: string): Promise<Record<string, any>>
 ```ts
 placeOrder(order: VitrineOrderRequest, restaurantId?: string): Promise<OrderResponse>
 estimateDelivery(location: EstimateDeliveryRequest, restaurantId?: string): Promise<DeliveryEstimateResponse>
-trackOrder(orderId: string, verification: OrderTrackingVerification, restaurantId?: string): Promise<OrderTrackingResponse>
-cancelOrder(orderId: string, verification: CancelOrderRequest, restaurantId?: string): Promise<OrderResponse>
+trackOrder(orderId: string, options?: TrackOrderOptions): Promise<OrderTrackingResponse>
+cancelOrder(orderId: string, options?: CancelOrderOptions): Promise<OrderResponse>
 trackOrderByToken(token: string, restaurantId?: string): Promise<OrderTrackingResponse>
-getOrderingMenu(restaurantId?: string): Promise<PublicMenuResponse>
+getOrderingMenu(restaurantId?: string, locale?: 'fr' | 'en' | 'ar'): Promise<PublicMenuResponse>
 getSettings(restaurantId?: string): Promise<PublicRestaurantSettingsResponse>
+stageCart(cart: StageCartRequest, restaurantId?: string): Promise<StagedCartResponse>
+restoreCart(recoveryToken: string, restaurantId?: string): Promise<StagedCartResponse>
 createReservation(reservation: CreateReservationRequest, restaurantId?: string): Promise<ReservationResponse>
 trackReservation(reservationNumber: string, verification: ReservationTrackingVerification, restaurantId?: string): Promise<ReservationResponse>
 cancelReservation(reservationNumber: string, verification: CancelReservationRequest, restaurantId?: string): Promise<ReservationResponse>
-watchOrder(orderId: string, verification: OrderTrackingVerification, callback: (t: OrderTrackingResponse) => void,
+watchOrder(orderId: string, callback: (t: OrderTrackingResponse) => void,
            options?: { intervalMs?: number; onError?: (e: Error) => void; restaurantId?: string;
                        maxDurationMs?: number; maxConsecutiveErrors?: number }): () => void
 ```
@@ -182,7 +188,7 @@ watchOrder(orderId: string, verification: OrderTrackingVerification, callback: (
   customerEmail: string;          // required
   customerPhone: string;          // required
   deliveryMethod: 'delivery' | 'takeout' | 'dine-in';   // lowercase!
-  paymentMethod: 'card' | 'cash' | 'paypal' | 'stripe' | 'mobile';
+  paymentMethod: 'card' | 'cash' | 'paypal' | 'mobile';   // 'stripe' is rejected
   items: Array<{
     productId: string; productName: string;
     quantity: number; unitPrice: number;
@@ -197,18 +203,27 @@ watchOrder(orderId: string, verification: OrderTrackingVerification, callback: (
   deliveryInstructions?: string;
   preferredDeliveryTime?: string;
   tableNumber?: string; tableToken?: string;
-  paymentToken?: string;
   promoCode?: string; pointsToRedeem?: number;
   orderNotes?: string; marketingConsent?: boolean;
+  termsAccepted: true;                        // REQUIRED: anything else is 400 TERMS_NOT_ACCEPTED
+  locale?: 'fr' | 'en' | 'ar';                // order journey language, default 'fr'
   subtotal?: number; tax?: number; deliveryFee?: number; discount?: number; total?: number;
   website?: string; formTimestamp?: number;   // anti-spam: leave empty
   idempotencyKey?: string;                    // sent as header, never in the body
 }
 
+// StageCartRequest / StagedCartResponse (abandoned-checkout recovery)
+{ items: Array<Record<string, unknown>>; customerName?: string; customerEmail?: string;
+  customerPhone?: string; deliveryMethod?: string; deliveryAddress?: string;
+  subtotal?: number; currency?: string; recoveryToken?: string }
+{ recoveryToken: string; items: Array<Record<string, unknown>>; status?: string;
+  expiresAt?: string; subtotal?: number; currency?: string }
+
 // EstimateDeliveryRequest
 { latitude: number; longitude: number; address: string; preferredTime?: string; orderValue?: number }
 
-// OrderTrackingVerification / CancelOrderRequest
+// TrackOrderOptions { restaurantId? } / CancelOrderOptions { restaurantId?, reason? }
+// Tracking and cancellation are authenticated by the customer_token cookie.
 { customerEmail: string; customerPhone: string; reason?: string }
 
 // CreateReservationRequest
@@ -290,8 +305,9 @@ connect(config: LiveAgentSessionConfig): LiveAgentSession
   onStatusChange?: (s: LiveAgentStatus) => void;
   onInterrupted?: () => void;
   onSessionEnded?: (reason?: string) => void;
+  onTtsUnavailable?: (e: Error) => void;
   onError?: (e: Error) => void;
-  onClose?: () => void }
+  onClose?: (info: { code: number; reason?: string }) => void }
 
 // LiveAgentSession
 on(event, listener): () => void
@@ -397,12 +413,13 @@ is **not** an error and **not** terminal.
 
 ```ts
 CustomerDto:          { id, restaurantId, email, firstName?, lastName?, phone?,
-                        isActive, emailVerified, lastLoginAt?, avatar?, createdAt }
+                        active, emailVerified, lastLoginAt?, avatar?, createdAt }
 
 OrderResponse:        { id, restaurantId, orderNumber, customerName, customerPhone,
                         customerEmail, customerAddress?, tableNumber?, items,
                         subtotal, tax, deliveryFee, total, currency, status,
-                        paymentMethod, paymentStatus, orderType, deliveryMethod?,
+                        paymentMethod, paymentStatus, orderType,
+                        discountAmount?, tipAmount?, locale?,
                         deliveryAddress?, deliveryInstructions?, cancellationReason?,
                         trackingUrl?, estimatedTime?, estimatedDeliveryTime?,
                         actualDeliveryTime?, source?, createdAt, updatedAt? }
@@ -487,14 +504,13 @@ CustomerOrder:        { id, orderNumber, customerName, customerEmail, customerPh
 CustomerNotification: { id, orderId?, title, message, notificationType, isRead,
                         actionButtonText?, actionButtonUrl?, sentAt?, createdAt }
 
-CustomerLoyalty:      { id, totalPoints, availablePoints, lifetimePoints, tier,
-                        customerId?, restaurantId?, totalVisits?, totalSpent?,
-                        currency?, lastVisit?, tierConfig?, nextTierPointsNeeded?,
-                        tierProgressPercentage? }
+CustomerLoyalty:      { id?, totalPoints, availablePoints, lifetimePoints?, tier,
+                        totalVisits?, totalSpent?, currency?, lastVisit?,
+                        tierConfig? }
 
 LoyaltyReward:        { id, name, pointsRequired, rewardType, isActive,
                         restaurantId?, description?, discountAmount?, discountPercentage?,
-                        freeProductId?, minOrderAmount?, requiredTier?,
+                        minOrderAmount?, requiredTier?,
                         maxRedemptionsPerCustomer?, totalAvailable?, totalRedeemed?,
                         validFrom?, validUntil?, imageUrl? }
 
@@ -578,6 +594,7 @@ const order = await api.orders.placeOrder({
     supplements: i.supplements,
     specialInstructions: i.notes,
   })),
+  termsAccepted: true,   // required, otherwise 400 TERMS_NOT_ACCEPTED
   orderNotes: notes,
 });
 // Do NOT send `total`/`tax`: the server recomputes and rejects drift.
@@ -714,7 +731,7 @@ If you are about to write the left column, write the right one instead.
 | `deliveryLocation`, `street` | `customerLocation`, `address` |
 | item `supplementIds: string[]` | `supplements: [{ supplementId, supplementName, price, quantity }]` |
 | item without `totalPrice` | `totalPrice` is mandatory |
-| `order.totalAmount`, `subtotalAmount`, `discountAmount` | `total`, `subtotal`, `discount` |
+| `order.totalAmount`, `subtotalAmount` | `total`, `subtotal` (discount: `discountAmount`) |
 | `order.trackingToken` | parse the token from `order.trackingUrl` |
 | `order.status === 'REJECTED'` (reservation) | `'NO_SHOW' / 'COMPLETED'` |
 | delivery `tracking.status` | `tracking.deliveryStatus` |

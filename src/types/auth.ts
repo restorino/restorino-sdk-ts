@@ -62,7 +62,12 @@ export interface CustomerDto {
   firstName?: string;
   lastName?: string;
   phone?: string;
-  isActive: boolean;
+  /**
+   * Le DTO Java utilise un `boolean isActive` : Jackson sérialise la clé
+   * `active` (le préfixe `is` est retiré). Typer `isActive` rendait la valeur
+   * toujours `undefined` à l'exécution.
+   */
+  active: boolean;
   emailVerified: boolean;
   lastLoginAt?: string;
   avatar?: string;
@@ -96,7 +101,6 @@ export interface CustomerRefreshTokenResponse {
   message?: string;
   token?: string;
   refreshToken?: string;
-  expiresIn?: number;
 }
 
 /**

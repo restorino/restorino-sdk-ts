@@ -124,7 +124,7 @@ formatDate() calculateCart(items,opts) checkAllergens(dish,list)
 ────────────────────────────────────────────────────────────────────────────
 deliveryMethod : 'delivery' | 'takeout' | 'dine-in'      (request, lowercase)
 orderType      : 'DELIVERY' | 'TAKEOUT' | 'DINE_IN'      (response, uppercase)
-paymentMethod  : 'card' | 'cash' | 'paypal' | 'stripe' | 'mobile'
+paymentMethod  : 'card' | 'cash' | 'paypal' | 'mobile'
 orderStatus    : PENDING CONFIRMED PREPARING READY OUT_FOR_DELIVERY DELIVERED
                  COMPLETED CANCELLED REFUSED REFUNDED PENDING_VERIFICATION
 deliveryStatus : PENDING ASSIGNED PICKED_UP IN_TRANSIT DELIVERED FAILED CANCELLED

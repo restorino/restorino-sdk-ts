@@ -33,13 +33,23 @@ export interface CartCalculationOptions {
   enforceMinimumOrder?: boolean;
 }
 
-const roundMoney = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100;
+const roundMoney = (value: number): number => {
+  if (!Number.isFinite(value)) return 0;
+  // Arrondi demi-supérieur à 2 décimales. `Number.EPSILON` seul ne suffit pas
+  // au-delà de |2| (son ULP y est plus grand) : le facteur relatif couvre les
+  // valeurs courantes sans passer par une bibliothèque décimale.
+  const sign = value < 0 ? -1 : 1;
+  const magnitude = Math.abs(value);
+  return (sign * Math.round(magnitude * 100 + magnitude * 1e-12)) / 100;
+};
 
 /**
  * Calcule les sous-totaux, frais et totaux d'un panier d'articles.
  *
  * Reproduit la formule serveur (`OrderService.createVitrineOrder` + `Order.calculateTotal`) :
- * `total = subtotal + tax + deliveryFee − discount`.
+ * `total = subtotal + tax + deliveryFee − discount`, où la TVA est calculée
+ * sur la base **après remise** (le serveur réduit la base taxable avant de
+ * réappliquer la TVA ligne par ligne).
  *
  * ⚠️ Ce calcul est une **estimation d'affichage** : le backend reste
  * autoritaire et rejette toute commande dont le total s'écarte de plus de 0,01 €.
@@ -58,7 +68,11 @@ export function calculateCart(
 
   for (const item of items) {
     if (!item) continue;
-    const qty = Math.max(0, item.quantity || 1);
+    const quantity = Number.isFinite(item.quantity) ? item.quantity : 1;
+    const qty = Math.max(0, quantity);
+    // Une ligne à quantité nulle (ou négative) est retirée du panier : la
+    // facturer `unitPrice * 1` ajoutait un article que le client avait enlevé.
+    if (qty === 0) continue;
     const unit = Math.max(0, item.unitPrice || 0);
     // `totalPrice` inclut déjà suppléments, garniture et quantité : l'ignorer
     // faisait diverger le panier dès qu'un extra était sélectionné.
@@ -71,10 +85,14 @@ export function calculateCart(
 
   subtotal = roundMoney(Math.max(0, subtotal));
 
-  const tax = roundMoney(subtotal * (Math.max(0, options.taxRate || 0) / 100));
-
   let deliveryFee = Math.max(0, options.deliveryFee || 0);
-  if (options.freeDeliveryThreshold !== undefined && subtotal >= options.freeDeliveryThreshold) {
+  // Côté backend, un seuil à 0 signifie « livraison gratuite désactivée »
+  // (`threshold > 0`), pas « gratuite dès le premier euro ».
+  if (
+    options.freeDeliveryThreshold !== undefined &&
+    options.freeDeliveryThreshold > 0 &&
+    subtotal >= options.freeDeliveryThreshold
+  ) {
     deliveryFee = 0;
   }
   deliveryFee = roundMoney(deliveryFee);
@@ -88,7 +106,11 @@ export function calculateCart(
   // Le rabais ne peut pas dépasser le sous-total.
   discount = roundMoney(Math.min(subtotal, discount));
 
-  const total = roundMoney(Math.max(0, subtotal - discount + tax + deliveryFee));
+  // La remise réduit la base taxable : TVA sur (sous-total − remise).
+  const taxableBase = Math.max(0, subtotal - discount);
+  const tax = roundMoney(taxableBase * (Math.max(0, options.taxRate || 0) / 100));
+
+  const total = roundMoney(Math.max(0, taxableBase + tax + deliveryFee));
 
   const minimum = Math.max(0, options.minimumOrderAmount || 0);
   const meetsMinimumOrder = options.enforceMinimumOrder === false || subtotal >= minimum;

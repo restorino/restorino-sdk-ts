@@ -30,7 +30,7 @@ export interface CustomerOrder {
   customerAddress?: string;
   status: OrderStatus;
   orderType: string;
-  paymentMethod: string;
+  paymentMethod: string | null;
   paymentStatus: string;
   total: number;
   subtotal: number;
@@ -118,9 +118,6 @@ export interface ReferralTrackingItem {
  */
 export interface ReferralDashboardResponse {
   referrals: ReferralTrackingItem[];
-  totalReferrals?: number;
-  completedReferrals?: number;
-  pendingReferrals?: number;
   completedCount?: number;
   pendingCount?: number;
 }

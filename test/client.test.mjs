@@ -175,8 +175,10 @@ test('HttpClient: respects external AbortSignal cancellation', async () => {
       promise,
       (err) => {
         assert.ok(err instanceof RestorinoApiError);
-        assert.equal(err.status, 408);
-        assert.equal(err.error, 'REQUEST_TIMEOUT');
+        // Caller cancellation is not a server timeout: it must stay
+        // distinguishable from a 408 so metrics and UI can tell them apart.
+        assert.equal(err.status, 0);
+        assert.equal(err.error, 'REQUEST_ABORTED');
         return true;
       }
     );
@@ -393,7 +395,7 @@ test('DeliveryModule: track routes to /api/public/deliveries/track/{trackingNumb
   }
 });
 
-test('OrdersModule: trackOrder enforces 2-factor anti-IDOR params (email + phone)', async () => {
+test('OrdersModule: trackOrder authenticates with the customer cookie, not email/phone', async () => {
   const originalFetch = globalThis.fetch;
   let interceptedRequest = null;
 
@@ -418,15 +420,14 @@ test('OrdersModule: trackOrder enforces 2-factor anti-IDOR params (email + phone
       storageType: 'memory'
     });
 
-    const tracking = await client.orders.trackOrder('order-123', {
-      customerEmail: 'sarah@example.com',
-      customerPhone: '+33612345678'
-    });
+    const tracking = await client.orders.trackOrder('order-123');
 
     assert.equal(tracking.orderId, 'order-123');
     assert.ok(interceptedRequest.url.includes('/api/public/restaurants/rest-uuid-5/orders/order-123/track'));
-    assert.ok(interceptedRequest.url.includes('customerEmail=sarah%40example.com'));
-    assert.ok(interceptedRequest.url.includes('customerPhone=%2B33612345678'));
+    // The backend identifies the customer from the `customer_token` cookie and
+    // never reads these query params; sending them did nothing.
+    assert.ok(!interceptedRequest.url.includes('customerEmail'));
+    assert.ok(!interceptedRequest.url.includes('customerPhone'));
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -872,8 +873,9 @@ test('AuthModule: refreshToken invokes /api/auth/refresh and updates tokens', as
   }
 });
 
-test('VitrineModule: getTestimonials routes to /api/public/testimonials/{id}', async () => {
+test('VitrineModule: getTestimonials routes to /api/public/testimonials/{uuid}', async () => {
   const originalFetch = globalThis.fetch;
+  const uuid = '9b2f5f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b';
   let requestedUrl = '';
 
   globalThis.fetch = async (url) => {
@@ -882,23 +884,30 @@ test('VitrineModule: getTestimonials routes to /api/public/testimonials/{id}', a
       ok: true,
       status: 200,
       headers: new Headers({ 'content-type': 'application/json' }),
-      json: async () => ([
-        { id: 'test-1', customerName: 'Alice', rating: 5, comment: 'Plats délicieux !' }
-      ])
+      json: async () => ({
+        content: [{ id: 'test-1', customerName: 'Alice', rating: 5, content: 'Plats délicieux !' }],
+        totalElements: 1,
+        totalPages: 1,
+        size: 10,
+        number: 0,
+        first: true,
+        last: true,
+        empty: false
+      })
     };
   };
 
   try {
     const client = new RestorinoClient({
       baseUrl: 'https://api.restorino.com',
-      restaurantId: 'rest-uuid-123',
+      restaurantId: uuid,
       storageType: 'memory'
     });
 
-    const reviews = await client.vitrine.getTestimonials();
-    assert.equal(reviews.length, 1);
-    assert.equal(reviews[0].customerName, 'Alice');
-    assert.ok(requestedUrl.includes('/api/public/testimonials/rest-uuid-123'));
+    const page = await client.vitrine.getTestimonials();
+    assert.equal(page.content.length, 1);
+    assert.equal(page.content[0].customerName, 'Alice');
+    assert.ok(requestedUrl.includes(`/api/public/testimonials/${uuid}`));
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -1176,7 +1185,6 @@ test('OrdersModule: watchOrder polls tracking and stops automatically upon DELIV
 
     const stopWatching = client.orders.watchOrder(
       'ord-1',
-      { customerEmail: 'test@example.com', customerPhone: '0600000000' },
       (tracking) => {
         receivedCount++;
         finalStatus = tracking.status;

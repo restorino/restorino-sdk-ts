@@ -63,14 +63,29 @@ export interface LiveAgentSessionConfig {
   onSessionEnded?: (reason?: string) => void;
 
   /**
+   * Callback déclenché lorsque le serveur annonce `TTS_UNAVAILABLE` : la voix
+   * neuronale est indisponible, la réponse arrive en texte seul.
+   */
+  onTtsUnavailable?: (error: Error) => void;
+
+  /**
    * Callback d'erreur.
    */
   onError?: (error: Error) => void;
 
   /**
-   * Callback de déconnexion.
+   * Callback de déconnexion, avec le code et la raison de fermeture.
    */
-  onClose?: () => void;
+  onClose?: (info: LiveAgentCloseInfo) => void;
+}
+
+/**
+ * Informations de fermeture du socket (`CloseEvent` sérialisable).
+ */
+export interface LiveAgentCloseInfo {
+  /** Code de fermeture WebSocket (1000, 1008, 1013, 4001…). */
+  code: number;
+  reason?: string;
 }
 
 /**
@@ -150,6 +165,7 @@ export type LiveAgentEvent =
   | 'status'
   | 'interrupted'
   | 'sessionEnded'
+  | 'ttsUnavailable'
   | 'error'
   | 'close';
 
@@ -164,7 +180,8 @@ export type LiveAgentEventListener<E extends LiveAgentEvent> =
   E extends 'status' ? (status: LiveAgentStatus) => void :
   E extends 'interrupted' ? () => void :
   E extends 'sessionEnded' ? (reason?: string) => void :
+  E extends 'ttsUnavailable' ? (error: Error) => void :
   E extends 'error' ? (error: Error) => void :
-  E extends 'close' ? () => void :
+  E extends 'close' ? (info: LiveAgentCloseInfo) => void :
   never;
 

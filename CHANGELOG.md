@@ -2,6 +2,132 @@
 
 All notable changes to `@restorino/sdk`.
 
+## Unreleased
+
+### Fixed — contract drift
+
+- `PaymentMethod` no longer includes `stripe`: the backend regex is
+  `^(card|cash|paypal|mobile)$`, so the value guaranteed a 400.
+- `orders.trackOrder()` / `orders.cancelOrder()` / `orders.watchOrder()`
+  authenticate with the `customer_token` cookie. The previous
+  `customerEmail`/`customerPhone` parameters were never read by the backend
+  and guest tracking always returned 401.
+- `VitrineOrderRequest.termsAccepted` is now required (`true`); the docs and
+  the vanilla example include it, so the documented checkout stops failing
+  with `TERMS_NOT_ACCEPTED`.
+- Transport surfaces the backend's `Error-Code` / `X-Error-Message` headers
+  instead of collapsing every business error into `API_ERROR`.
+- `CustomerDto.isActive` → `active` (Jackson strips the `is` prefix on the
+  Lombok getter, so the old field was always `undefined`).
+- `OrderResponse` gained `discountAmount`, `tipAmount`, `locale`;
+  `paymentMethod` is nullable; `OrderTrackingResponse` gained
+  `paymentStatus`, `paymentMethod` and `deliveryTracking.trackingNumber`.
+- `DeliveryZoneCheckResponse.deliveryFee` is optional (omitted when
+  `canDeliver` is false); `RestaurantReviewsResponse.averageRating` is
+  nullable.
+- Removed fields the backend never emits: `paymentToken`,
+  `LoyaltyReward.freeProductId`, `CustomerLoyalty.nextTierPointsNeeded` /
+  `tierProgressPercentage`, referral `totalReferrals` /
+  `completedReferrals` / `pendingReferrals`, `DomainResolutionResponse.tenantId`,
+  `CustomerRefreshTokenResponse.expiresIn`, the unused `ApiError` interface
+  and the Google-review alias fields.
+- `stageCart()` and `claimGoogleReview()` validate locally instead of sending
+  payloads the server always rejects.
+- `vitrine.search()` accepts `{ page, size }` and `vitrine.getPopular()` accepts
+  `{ city, limit, radiusKm }`; the pageable response was previously limited to
+  the first 20 rows with no way to paginate.
+- `vitrine.getReviews()` / `getTestimonials()` resolve a slug to the restaurant
+  UUID before calling the UUID-only endpoints (a slug used to 500/400).
+
+### Fixed — transport & security
+
+- Changing `baseUrl` through `configure()` now clears tokens instead of
+  sending the Bearer and device fingerprint to a new origin.
+- The storefront scope is frozen at construction; writing
+  `http.config.scope = 'all'` no longer widens the perimeter.
+- `options.retries` cannot replay a non-idempotent request without an
+  `Idempotency-Key`; the 409 budget is capped by `retries`.
+- Caller cancellation surfaces as `REQUEST_ABORTED` (status `0`) instead of
+  `408 REQUEST_TIMEOUT`.
+- Refresh is only attempted when cookies can actually reach the API; a
+  failed refresh is not retried for 30 s and concurrent 401s notify
+  `onTokenExpired` once.
+- Login clears credentials left by a previous account.
+- Token refresh is serialized across tabs with the Web Locks API, so two tabs
+  rotating the same refresh cookie no longer revoke the token family.
+- Header names are de-duplicated case-insensitively (no more
+  `text/plain, application/json`).
+- Falsy JSON bodies (`0`, `false`, `''`) are sent; GET/HEAD with a body fails
+  locally with `INVALID_REQUEST`.
+- Fixed the abort-listener leak on the local-auth early throw.
+
+### Fixed — cart
+
+- VAT is computed on the discounted base, matching
+  `OrderService.applyDiscountToItemTaxes`.
+- `freeDeliveryThreshold: 0` means "disabled" (not free delivery).
+- Zero and negative quantity lines are removed instead of billed as one unit.
+- `roundMoney` is half-up for values above 2.
+
+### Fixed — live agent
+
+- `TTS_UNAVAILABLE` is emitted (`onTtsUnavailable` / `ttsUnavailable`).
+- `SESSION_ENDED` reads the server's `message` key.
+- Close events expose `{ code, reason }`; post-close frames no longer
+  resurrect `SPEAKING`; subscriptions are released on close.
+- The PCM player honours `AUDIO_META.encoding` and ignores non-PCM streams
+  instead of playing noise; `close()` is terminal and scheduling is bounded.
+- WS URL derivation strips a trailing `/api` (or `/ws`) proxy prefix.
+
+### Changed — tooling
+
+- The single-file bundle manifest is derived from the source tree, and a
+  missing input now fails the build.
+- Docs, one-shot prompts, README and `.env.example` were realigned with the
+  shipped contract.
+- ESM entry now ships its own `.d.ts` tree (`dist/esm`), with `.js`-suffixed
+  relative specifiers for Node16/NodeNext consumers; `exports` exposes nested
+  `types` per condition.
+- `contract:snapshot` now captures response schemas (including `*/*` and
+  vendor media types) and enum values, and exits non-zero when endpoints,
+  schemas or all responses are missing.
+- CI gates the committed `dist-bundle` and runs the drift assertions on a
+  weekly schedule when `CONTRACT_OPENAPI_URL` is configured.
+
+## 1.3.0 — 2026-12-08
+
+### Fixed
+
+- `vitrine.getRestaurant()` without an identifier now throws
+  `MISSING_RESTAURANT_ID` instead of calling `/api/public/restaurants/`.
+- `VitrineOrderRequest` gained `termsAccepted` (required by the backend) and
+  `locale`, closing a contract drift the snapshot test had missed.
+- New `orders.stageCart()` / `orders.restoreCart()` for abandoned-checkout
+  recovery.
+- `vitrine.getMenu()` and `orders.getOrderingMenu()` accept a `locale`
+  (`fr|en|ar`) and surface `LOCALE_NOT_PUBLISHED` cleanly.
+- Single-file bundle version/licence banner is read from `package.json`
+  (was hardcoded to `1.0.0` / MIT).
+- README examples no longer use removed fields (`orderType`,
+  `deliveryLocation`, `supplementIds`, `getOrderHistory`, `driverLocation`).
+- `VitrineConfigResponse` models the complete backend DTO instead of a loose
+  `[key: string]: any` subset.
+
+### Contract & CI
+
+- Contract snapshot refreshed from a live backend; drift assertions updated to
+  the real `query` compatibility alias (`getQuery()` → `searchTerm`) — the SDK
+  still sends `searchTerm`.
+- Contract whitelist covers the staged-cart endpoints.
+- Contract-drift CI job now uses pnpm (it previously ran `npm ci` without a
+  lockfile and could never pass); both jobs pin Node 24.22.3.
+
+### Documentation
+
+- Proprietary licence (not MIT), no stale TypeScript-version claim.
+- Verified for release: strict typecheck, example typecheck, full test suite,
+  `pnpm audit --prod` clean, `npm pack` ships dist + ESM + bundle + docs.
+
 ## 1.2.0 — 2026-11-03
 
 ### Removed (out of scope)
