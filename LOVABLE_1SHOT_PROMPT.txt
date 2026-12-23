@@ -33,8 +33,11 @@ env:
 ────────────────────────────────────────────────────────────────────────────
 R1. Auth is COOKIE-BASED. login()/register() return { customer, loyalty } and
     NO token. Never read response.token. Check the session with api.auth.getMe().
-R2. Never persist tokens: do NOT set storageType to 'localStorage'.
+R2. Never persist tokens: do NOT set storageType to 'localStorage'. Default
+    memory storage is correct; optional persistence keys are tenant-scoped.
 R3. No API key exists in this SDK. The only credential is the customer cookie.
+    Server routes must use a per-request client (createServerClient) with
+    cookieHeader/csrfToken; never share a module singleton across requests.
 R4. Never send `total`/`tax` when creating an order — the server recomputes.
 R5. restaurantId is a UUID. A slug is only accepted by getRestaurant,
     getCategoryBySlug, getProductBySlug, getSeoMeta*, getPublicConfig,
@@ -42,9 +45,11 @@ R5. restaurantId is a UUID. A slug is only accepted by getRestaurant,
 R6. Money = number. Dates = ISO strings. Create-reservation date = ISO datetime
     without trailing Z, e.g. '2026-12-24T20:30:00'.
 R7. Only call the methods listed in §3. Nothing else exists.
-R8. STOREFRONT SCOPE: only /api/public/**, /api/auth/customers/**,
-    /api/customers/**, /api/notifications/customers/** and public vitrine reads.
-    Anything else throws OUT_OF_SCOPE_ENDPOINT (admin, POS, driver, staff).
+R8. STOREFRONT SCOPE: only public endpoints, /api/auth/customers/**,
+    /api/customers/**, exact customer inbox paths (my-inbox, unread-count,
+    {id}/read, read-all) and narrow public vitrine/hours/live-stats/external
+    reads. Anything else throws OUT_OF_SCOPE_ENDPOINT (admin, POS, driver, staff).
+    The guard is defense-in-depth; the backend remains authoritative.
 
 ────────────────────────────────────────────────────────────────────────────
 3. API SURFACE (complete)
@@ -59,20 +64,27 @@ api.auth
   confirmPasswordReset({email,resetCode,newPassword,restaurantId?})
 
 api.vitrine
-  search({searchTerm?,cuisineType?,city?,latitude?,longitude?,radiusKm?})
-  getPopular() getCuisines() getRestaurant(idOrSlug?)
+  search({searchTerm?,cuisineType?,city?,latitude?,longitude?,radiusKm?,
+    deliveryOptions?,openNow?,featuredOnly?,sortBy?,sortDirection?})
+  getPopular({city?,limit?,radiusKm?,latitude?,longitude?})
+  getCuisines() getRestaurant(idOrSlug?)
   checkDeliveryZone(latitude,longitude,restaurantId?)
   getStatus(restaurantId?) getReviews(restaurantId?,page?,size?) getMenu(restaurantId?)
   getCategoryBySlug(slug,tenant?) getProductBySlug(catSlug,prodSlug,tenant?)
   getSeoMeta(tenant?) getCategorySeoMeta(slug,tenant?) getProductSeoMeta(slug,tenant?)
   getTestimonialsBySubdomain(subdomain,page?,size?) getTestimonials(restaurantId?,page?,size?)
   getPublicConfig(tenant?) resolveCustomDomain(domain) getSchemaOrg(tenant?)
+  getLiveStats(restaurantId?) getProductLiveStats(restaurantId?)
+  getRelatedProducts(productId,limit?,restaurantId?)
+  getPublicBusinessHours(restaurantId?,dayOfWeek?)
+  getPublicSpecialHours(restaurantId?,date?) getPublicHoursStatus(restaurantId?,date?)
+  getExternalReviews(restaurantId?,source?)
+  (reviews/testimonials accept slug, any canonical UUID v4/v7 or seeded UUID)
 
 api.orders
   placeOrder(payload,restaurantId?) estimateDelivery({latitude,longitude,address,
     preferredTime?,orderValue?},restaurantId?)
-  trackOrder(orderId,{customerEmail,customerPhone},restaurantId?)
-  cancelOrder(orderId,{customerEmail,customerPhone,reason?},restaurantId?)
+  trackOrder(orderId,{restaurantId?}) cancelOrder(orderId,{restaurantId?,reason?})
   trackOrderByToken(token,restaurantId?) getOrderingMenu(restaurantId?)
   getSettings(restaurantId?)
   createReservation({customerName,customerPhone,customerEmail,numberOfGuests,
@@ -80,7 +92,11 @@ api.orders
     customerLongitude?},restaurantId?)
   trackReservation(number,{customerEmail,customerPhone},restaurantId?)
   cancelReservation(number,{customerEmail,customerPhone,reason?},restaurantId?)
-  watchOrder(orderId,{customerEmail,customerPhone},cb,{intervalMs?,onError?})
+  stageCart(cart,restaurantId?) restoreCart(recoveryToken,restaurantId?)
+  watchOrder(orderId,cb,{restaurantId?,intervalMs?,onError?,maxDurationMs?,
+    maxConsecutiveErrors?})
+  watchOrderByToken(token,cb,{restaurantId?,intervalMs?,onError?,maxDurationMs?,
+    maxConsecutiveErrors?})
 
 api.tables
   getTableInfo(tableIdUuid,restaurantId?)
@@ -98,7 +114,7 @@ api.customer
   validatePromoCode(promoCode,orderAmount)
 
 api.loyalty
-  getStatus() getRewards() redeemReward(rewardId)
+  getStatus() getRewards() redeemReward(rewardId) getQrCode()
   getGoogleReviewInfo(restaurantUuid) getGoogleReviewStatus()
   claimGoogleReview({reviewerName,rating,reviewComment?,proofImageUrl?})
   uploadGoogleReviewProof(file)
@@ -144,11 +160,13 @@ PENDING_VERIFICATION = first-time cash order awaiting confirmation. Not an error
   customerLocation: { latitude, longitude, address },  // or deliveryAddress
   items: [{
     productId, productName,
+    sizeId?,                                           // select from product.sizes[].id
     quantity, unitPrice,
-    totalPrice,                                        // REQUIRED
+    totalPrice,                                        // REQUIRED; server revalidates
     supplements: [{ supplementId, supplementName, price, quantity }],
     specialInstructions?,
   }],
+  termsAccepted: true,                                 // REQUIRED
   promoCode?, pointsToRedeem?, orderNotes?,
   tableNumber? + tableToken?                           // dine-in
 }
@@ -178,6 +196,9 @@ loyalty.getLoyaltyAccount() → loyalty.getStatus()
 orders.validatePromo()   → customer.validatePromoCode()
 confirmPasswordReset(token,pw) → confirmPasswordReset({email,resetCode,newPassword})
 login().token            → getMe()
+storageType:'localStorage' → omit (memory default, HttpOnly cookie)
+item without totalPrice  → totalPrice required
+size name instead of sizeId → product.sizes[].id → item.sizeId
 
 ────────────────────────────────────────────────────────────────────────────
 7. DELIVERABLES
@@ -200,7 +221,8 @@ login().token            → getMe()
 ────────────────────────────────────────────────────────────────────────────
 - No `response.token`, no localStorage token, no browser API key.
 - Order payload has deliveryMethod + lowercase paymentMethod + item totalPrice.
-- No total/tax submitted.
-- restaurantId is a UUID.
+- Product sizes map `sizes[].id` → `items[].sizeId`; prices are revalidated.
+- No total/tax submitted; termsAccepted: true is included.
+- restaurantId is a UUID; uploaded reviews/testimonials accept v4/v7/seeded UUIDs.
 - Polling watchers stopped on unmount.
 - `grep` for §6 left column returns zero hits.

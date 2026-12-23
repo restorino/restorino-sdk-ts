@@ -20,7 +20,7 @@ export interface CustomerLoginRequest {
  */
 export interface CustomerRegisterRequest {
   email: string;
-  /** Minimum 8 caractères (contrainte backend). */
+  /** 8 à 100 caractères, avec au moins une minuscule, une majuscule et un chiffre. */
   password: string;
   /** 2 à 100 caractères. */
   firstName: string;
@@ -29,6 +29,7 @@ export interface CustomerRegisterRequest {
   /** Format `^[+0-9][0-9 .\-()]{5,19}$`. */
   phone: string;
   restaurantId?: string;
+  /** Optionnel : 4 à 32 caractères `[A-Za-z0-9_-]` (normalisé en majuscules). */
   referralCode?: string;
   captchaToken?: string;
 }
@@ -93,8 +94,10 @@ export interface CustomerAuthResponse {
 /**
  * Réponse de rafraîchissement de token.
  *
- * Le backend répond `{ success: true, message }` et renouvelle via le cookie
- * `customer_refresh_token` : aucun token n'est renvoyé dans le corps.
+ * Le backend renouvelle via le cookie `customer_refresh_token` et renvoie
+ * `{ success: true, message, token }`. Le SDK n'adopte `token` que pour les
+ * clients qui détenaient déjà un jeton local (mode Bearer) ; en mode cookies
+ * il est ignoré pour ne pas envoyer un Bearer divergent du cookie.
  */
 export interface CustomerRefreshTokenResponse {
   success?: boolean;
@@ -108,7 +111,7 @@ export interface CustomerRefreshTokenResponse {
  */
 export interface ChangePasswordRequest {
   currentPassword: string;
-  /** Minimum 8 caractères (contrainte backend). */
+  /** 8 à 100 caractères, avec au moins une minuscule, une majuscule et un chiffre. */
   newPassword: string;
   /** Doit être identique à `newPassword` (`@NotBlank` côté backend). */
   confirmPassword: string;
@@ -132,7 +135,7 @@ export interface PasswordResetConfirmRequest {
   email: string;
   /** Code OTP à 6 chiffres. */
   resetCode: string;
-  /** Minimum 8 caractères (contrainte backend). */
+  /** 8 à 100 caractères, avec au moins une minuscule, une majuscule et un chiffre. */
   newPassword: string;
   restaurantId?: string;
 }

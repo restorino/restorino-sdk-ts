@@ -5,13 +5,7 @@
  * `ACCEPTED`/`OUT_FOR_DELIVERY` n'existent pas côté serveur.
  */
 export type DeliveryStatus =
-  | 'PENDING'
-  | 'ASSIGNED'
-  | 'PICKED_UP'
-  | 'IN_TRANSIT'
-  | 'DELIVERED'
-  | 'FAILED'
-  | 'CANCELLED';
+  'PENDING' | 'ASSIGNED' | 'PICKED_UP' | 'IN_TRANSIT' | 'DELIVERED' | 'FAILED' | 'CANCELLED';
 
 export interface TrackingProgressStep {
   key: string;

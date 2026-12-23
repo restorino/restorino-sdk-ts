@@ -1,6 +1,6 @@
 {
   "name": "@restorino/sdk",
-  "version": "1.3.0",
+  "version": "1.4.1",
   "description": "Official TypeScript SDK for Restorino Restaurant SaaS: Digital QR Menus, Online Ordering, Delivery Tracking, Loyalty & AI Voice Assistant",
   "main": "dist/index.js",
   "module": "dist/esm/index.js",
@@ -36,6 +36,7 @@
   "files": [
     "dist",
     "dist-bundle",
+    "src",
     "examples",
     "README.md",
     "LOVABLE_PROMPT.md",
@@ -54,10 +55,17 @@
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "build": "pnpm run clean && tsc && tsc -p tsconfig.esm.json && node scripts/build-esm.mjs && pnpm run bundle:single",
     "bundle:single": "node scripts/bundle-single.mjs",
+    "lint": "eslint .",
+    "format": "prettier --write \"src/**/*.ts\" \"scripts/**/*.mjs\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"scripts/**/*.mjs\"",
     "typecheck": "tsc --noEmit --noUnusedLocals --noUnusedParameters -p tsconfig.json",
     "typecheck:examples": "tsc -p examples/vanilla/tsconfig.json",
     "contract:snapshot": "node scripts/contract-snapshot.mjs",
     "test": "pnpm run build && node --test \"test/**/*.test.mjs\"",
+    "test:coverage": "pnpm run build && node --test --experimental-test-coverage --test-coverage-exclude=\"dist/esm/**\" --test-coverage-exclude=\"dist/types/**\" --test-coverage-lines=90 --test-coverage-branches=80 --test-coverage-functions=80 \"test/**/*.test.mjs\"",
+    "test:integration": "pnpm run build && node --test test/integration.live.test.mjs",
+    "pack:smoke": "node scripts/pack-smoke.mjs",
+    "release:verify": "node scripts/verify-release.mjs",
     "prepack": "pnpm run build",
     "prepublishOnly": "pnpm run test"
   },
@@ -84,6 +92,9 @@
   "author": "Restorino Team <contact@restorino.com>",
   "license": "UNLICENSED",
   "devDependencies": {
-    "typescript": "^7.0.2"
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0"
   }
 }

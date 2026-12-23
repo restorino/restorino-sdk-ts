@@ -60,7 +60,15 @@ export function calculateCart(
   options: CartCalculationOptions = {}
 ): CartCalculationResult {
   if (!Array.isArray(items)) {
-    return { subtotal: 0, tax: 0, deliveryFee: 0, discount: 0, total: 0, itemCount: 0, meetsMinimumOrder: true };
+    return {
+      subtotal: 0,
+      tax: 0,
+      deliveryFee: 0,
+      discount: 0,
+      total: 0,
+      itemCount: 0,
+      meetsMinimumOrder: true
+    };
   }
 
   let subtotal = 0;
@@ -76,9 +84,8 @@ export function calculateCart(
     const unit = Math.max(0, item.unitPrice || 0);
     // `totalPrice` inclut déjà suppléments, garniture et quantité : l'ignorer
     // faisait diverger le panier dès qu'un extra était sélectionné.
-    const lineTotal = typeof item.totalPrice === 'number' && item.totalPrice > 0
-      ? item.totalPrice
-      : unit * qty;
+    const lineTotal =
+      typeof item.totalPrice === 'number' && item.totalPrice > 0 ? item.totalPrice : unit * qty;
     subtotal += lineTotal;
     itemCount += qty;
   }
@@ -149,7 +156,10 @@ function normalizeAllergens(value: string[] | string): string[] {
     return value.map((a) => String(a).trim()).filter(Boolean);
   }
   if (typeof value === 'string') {
-    return value.split(/[,;|]/).map((a) => a.trim()).filter(Boolean);
+    return value
+      .split(/[,;|]/)
+      .map((a) => a.trim())
+      .filter(Boolean);
   }
   return [];
 }

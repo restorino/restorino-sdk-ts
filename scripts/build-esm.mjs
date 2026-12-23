@@ -49,9 +49,6 @@ function walk(dir) {
 }
 
 walk(esmDir);
-fs.writeFileSync(
-  path.join(esmDir, 'package.json'),
-  `${JSON.stringify({ type: 'module' }, null, 2)}\n`
-);
+fs.writeFileSync(path.join(esmDir, 'package.json'), `${JSON.stringify({ type: 'module' }, null, 2)}\n`);
 
 console.log('✅ ESM build ready → dist/esm (explicit extensions + type:module)');

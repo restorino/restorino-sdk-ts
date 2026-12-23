@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // Copyright (c) 2026 Restorino (https://restorino.com). All rights reserved.
-import { HttpClient, RestorinoApiError } from '../http/http-client';
+import { HttpClient } from '../http/http-client';
 import {
   CustomerLoyalty,
   LoyaltyReward,
@@ -11,8 +11,6 @@ import {
   GoogleReviewClaimDTO,
   UploadReviewProofResponse
 } from '../types/loyalty';
-
-const RESTAURANT_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export class LoyaltyModule {
   constructor(private http: HttpClient) {}
@@ -46,31 +44,42 @@ export class LoyaltyModule {
    * peut fournir la sienne pour rendre un réessai applicatif sûr.
    */
   public async redeemReward(rewardId: string, idempotencyKey?: string): Promise<RedemptionResult> {
-    return this.http.request<RedemptionResult>(`/api/customers/loyalty/rewards/${encodeURIComponent(rewardId)}/redeem`, {
-      method: 'POST',
-      requiresAuth: true,
-      idempotencyKey: idempotencyKey ?? this.http.createIdempotencyKey()
-    });
+    return this.http.request<RedemptionResult>(
+      `/api/customers/loyalty/rewards/${encodeURIComponent(rewardId)}/redeem`,
+      {
+        method: 'POST',
+        requiresAuth: true,
+        idempotencyKey: idempotencyKey ?? this.http.createIdempotencyKey()
+      }
+    );
   }
 
   /**
    * Récupère les informations publiques de la campagne d'avis Google du restaurant.
-   * Le paramètre de chemin doit être un UUID (un slug produit un 400).
+   * Le paramètre de chemin doit être un UUID : un slug est résolu comme pour
+   * les autres routes vitrine (`MISSING_RESTAURANT_ID` s'il est absent).
    */
   public async getGoogleReviewInfo(restaurantId?: string): Promise<GoogleReviewInfoResponse> {
-    const targetId = restaurantId || this.http.getConfig().restaurantId;
-    if (!targetId || !RESTAURANT_UUID_PATTERN.test(targetId)) {
-      throw new RestorinoApiError(
-        400,
-        'restaurantId (UUID) est requis pour consulter la campagne d’avis Google.',
-        'INVALID_RESTAURANT_ID'
-      );
-    }
+    const targetId = await this.http.resolveRestaurantUuid(restaurantId);
 
     return this.http.request<GoogleReviewInfoResponse>(
       `/api/public/restaurants/${encodeURIComponent(targetId)}/google-review-info`,
       { method: 'GET' }
     );
+  }
+
+  /**
+   * Récupère le pass fidélité du client sous forme d'image PNG 300×300.
+   *
+   * Le corps n'est pas du JSON : le transport est appelé avec
+   * `responseType: 'blob'` et le nom de fichier est `loyalty-pass-<code>.png`.
+   */
+  public async getQrCode(): Promise<Blob> {
+    return this.http.request<Blob>('/api/customers/loyalty/qrcode', {
+      method: 'GET',
+      requiresAuth: true,
+      responseType: 'blob'
+    });
   }
 
   /**
@@ -88,7 +97,10 @@ export class LoyaltyModule {
    * Une clé d'idempotence est générée par défaut pour éviter un double crédit
    * si la requête est rejouée.
    */
-  public async claimGoogleReview(data: GoogleReviewClaimRequest, idempotencyKey?: string): Promise<GoogleReviewClaimDTO> {
+  public async claimGoogleReview(
+    data: GoogleReviewClaimRequest,
+    idempotencyKey?: string
+  ): Promise<GoogleReviewClaimDTO> {
     // `reviewerName` est `@NotBlank` côté backend : une chaîne vide n'est pas
     // « absente », elle produit un 400. On laisse donc le serveur refuser un
     // appel incomplet au lieu de fabriquer une valeur de repli qui échoue.

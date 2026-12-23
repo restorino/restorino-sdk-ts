@@ -2,7 +2,58 @@
 
 All notable changes to `@restorino/sdk`.
 
-## Unreleased
+## 1.4.1 — 2026-12-22
+
+### Added
+
+- `VitrineConfigResponse.settingsGoogleLoginEnabled` and
+  `VitrineConfigResponse.settingsGoogleClientId`: `vitrine.getPublicConfig()` now
+  returns the public Google OAuth client id (never the secret) and whether Google
+  Sign-In is available for the storefront. External storefronts can initialize
+  Google Identity Services and call `auth.loginWithGoogle({ googleToken })`
+  without Restorino-issued credentials (resolves SDKI-002).
+
+## 1.4.0 — 2026-12-21
+
+### Fixed — SDK audit remediation
+
+- Contract snapshot regenerated from the 804-path / 441-schema backend
+  (`80/80` endpoints with response schemas, including the loyalty QR PNG,
+  live stats, related products, public opening hours and external reviews).
+- UUID validation now accepts canonical seeded/demo UUIDs and UUIDv7 values
+  everywhere (reviews, testimonials, Google review info, tables, tenant
+  headers); invalid identifiers no longer trigger a local 404. Slug→identifier
+  resolution is cached per client instance and accepts the backend-returned
+  identifier.
+- `getPopular()` sends `radiusKm`/`latitude`/`longitude` (not `radius`).
+- Product sizes are typed (`PublicProduct.sizes[].id/description/isDefault`)
+  and `OrderItemRequest.sizeId` is sent for size selection.
+- `LiveAgentSession.sendAudio()` transmits only the `Uint8Array` view
+  (`byteOffset`/`byteLength`).
+- Timeout and abort signals now stay armed through response-body reading;
+  stalled bodies surface `408 REQUEST_TIMEOUT`, caller aborts map to
+  `REQUEST_ABORTED`, and malformed 2xx JSON throws `INVALID_RESPONSE`.
+- Error normalization maps `{ code, message }`, `Error-Code`/`Error-Message`,
+  `X-Error-Message`, exposes `code` and `retryable` while preserving `error`.
+- Default persisted token keys are scoped by configured tenant/restaurant
+  (legacy unscoped `restorino_customer_token` keys are intentionally ignored so
+  another context cannot be read; affected users re-authenticate once);
+  `createServerClient()` provides per-request server clients with
+  `cookieHeader`/`csrfToken` forwarding and memory-only state.
+- Storefront scope now uses exact customer inbox paths (denies notification
+  send/campaigns) and narrowly allows the new public hours/live-stats/related/
+  external-review reads.
+- Added typed storefront methods: loyalty QR PNG (`getQrCode`), live stats,
+  related products, public business/special hours + hours status, external
+  reviews and `watchOrderByToken`.
+- Public docs, docs-site SDK pages and the public one-shot prompt were
+  rewritten/synced; non-JSON and stale API guidance removed.
+- Tooling: ESLint flat config + Prettier, release preflight guard
+  (tag == version, changelog section, clean tree), packed-tarball consumer
+  smoke test, and regression coverage for every audit finding. DevDependency
+  TypeScript pinned to 6.0.3 because typescript-eslint does not support TS 7.0.
+- Distribution: `src` is included so source maps resolve; README package size
+  now reflects measured `≈247 kB` packed / `≈1.53 MB` unpacked.
 
 ### Fixed — contract drift
 

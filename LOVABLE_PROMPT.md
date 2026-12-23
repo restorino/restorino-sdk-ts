@@ -4,7 +4,7 @@
 > Follow it literally. Every method listed here exists in the shipped SDK; every
 > method *not* listed here does not. Read §0 before writing a single line.
 
-Verified against `@restorino/sdk@1.3.0` declarations (`dist/index.d.ts`).
+Verified against `@restorino/sdk@1.4.0` declarations (`dist/index.d.ts`).
 
 ---
 
@@ -24,10 +24,12 @@ Verified against `@restorino/sdk@1.3.0` declarations (`dist/index.d.ts`).
 5. **Do not set `storageType`.** The default is `memory`, which is correct in a
    browser. Opting into `localStorage` exposes the refresh token to XSS.
 6. **Storefront scope only.** The client can call `/api/public/**`,
-   `/api/auth/customers/**`, `/api/customers/**` and
-   `/api/notifications/customers/**`, plus the public vitrine reads. Any other
-   path throws `OUT_OF_SCOPE_ENDPOINT` **before** the request leaves the browser.
-   There is **no API-key support**: the only credential is the customer cookie.
+   `/api/auth/customers/**`, `/api/customers/**`, the exact customer inbox
+   paths (`my-inbox`, `unread-count`, `{id}/read`, `read-all`), and the narrow
+   public vitrine/hours/live-stats/external-review reads. Any other path throws
+   `OUT_OF_SCOPE_ENDPOINT` **before** the request leaves the browser. The guard
+   is defense-in-depth; the backend enforces authorization. There is **no
+   API-key support**: the only credential is the customer cookie.
 7. **Money is `number`** in the restaurant currency. **Dates are ISO-8601
    strings** returned by the server.
 8. **Any 2xx that is not JSON throws `INVALID_RESPONSE`.** If you see that error,
@@ -139,7 +141,7 @@ confirmPasswordReset(data: { email: string; resetCode: string; newPassword: stri
 search(filter: RestaurantSearchRequest): Promise<Page<RestaurantSearchResponse>>
 getPopular(): Promise<RestaurantSearchResponse[]>
 getCuisines(): Promise<string[]>
-getRestaurant(identifier?: string): Promise<PublicVitrineResponse>
+getRestaurant(identifier?: string, options?: { customerLat?: number; customerLng?: number }): Promise<PublicVitrineResponse>
 checkDeliveryZone(latitude: number, longitude: number, restaurantId?: string): Promise<DeliveryZoneCheckResponse>
 getStatus(restaurantId?: string): Promise<RestaurantStatusResponse>
 getReviews(restaurantId?: string, page?: number, size?: number): Promise<RestaurantReviewsResponse>
@@ -153,13 +155,29 @@ getTestimonialsBySubdomain(subdomain: string, page?: number, size?: number): Pro
 getTestimonials(restaurantId?: string, page?: number, size?: number): Promise<Page<TestimonialResponse>>
 getPublicConfig(tenantIdOrSubdomain?: string): Promise<VitrineConfigResponse>
 resolveCustomDomain(domain: string): Promise<DomainResolutionResponse>
-getSchemaOrg(tenantIdOrSubdomain?: string): Promise<Record<string, any>>
+getSchemaOrg(tenantIdOrSubdomain?: string): Promise<JsonLdSchema>
+getLiveStats(restaurantId?: string): Promise<RestaurantLiveStatsResponse>
+getProductLiveStats(restaurantId?: string): Promise<RestaurantLiveStatsResponse>
+getRelatedProducts(productId: string, limit?: number, restaurantId?: string): Promise<PublicProduct[]>
+getPublicBusinessHours(restaurantId?: string, dayOfWeek?: string): Promise<BusinessHoursResponse[]>
+getPublicSpecialHours(restaurantId?: string, date?: string): Promise<SpecialHoursResponse[]>
+getPublicHoursStatus(restaurantId?: string, date?: string): Promise<RestaurantHoursStatusResponse>
+getExternalReviews(restaurantId?: string, source?: 'GOOGLE' | 'TRIPADVISOR'): Promise<ExternalReviewSummaryResponse>
 ```
 
 ```ts
 // RestaurantSearchRequest — these are the ONLY honoured filter names
 { searchTerm?: string; cuisineType?: string; city?: string; latitude?: number;
-  longitude?: number; radiusKm?: number; priceRange?: number; minRating?: number }
+  longitude?: number; radiusKm?: number; priceRange?: number; minRating?: number;
+  deliveryOptions?: string[]; openNow?: boolean; featuredOnly?: boolean;
+  sortBy?: 'distance' | 'rating' | 'price' | 'name' | 'popularity';
+  sortDirection?: 'asc' | 'desc' }
+// getPopular accepts { city?, limit?, radiusKm?, latitude?, longitude? } — the
+// backend currently applies only `limit` (capped at 20).
+// A slug or v4/v7/seeded UUID is accepted by every method whose backend route
+// parses a UUID: getReviews/getTestimonials/getExternalReviews, live stats,
+// related products, opening hours, orders, tables and loyalty google-review-info.
+// A slug is resolved once via GET /api/public/restaurants/{slug} and cached per client.
 ```
 
 ### 4.3 `api.orders` (public ordering + reservations)
@@ -179,6 +197,9 @@ cancelReservation(reservationNumber: string, verification: CancelReservationRequ
 watchOrder(orderId: string, callback: (t: OrderTrackingResponse) => void,
            options?: { intervalMs?: number; onError?: (e: Error) => void; restaurantId?: string;
                        maxDurationMs?: number; maxConsecutiveErrors?: number }): () => void
+watchOrderByToken(token: string, callback: (t: OrderTrackingResponse) => void,
+                  options?: { intervalMs?: number; onError?: (e: Error) => void; restaurantId?: string;
+                              maxDurationMs?: number; maxConsecutiveErrors?: number }): () => void
 ```
 
 ```ts
@@ -193,6 +214,7 @@ watchOrder(orderId: string, callback: (t: OrderTrackingResponse) => void,
     productId: string; productName: string;
     quantity: number; unitPrice: number;
     totalPrice: number;                                   // REQUIRED: unitPrice*qty + extras
+    sizeId?: string;                                      // product size id, server re-prices
     categoryId?: string; categoryName?: string;
     specialInstructions?: string;
     supplements?: Array<{ supplementId: string; supplementName: string; price: number; quantity: number }>;
@@ -277,7 +299,8 @@ validatePromoCode(promoCode: string, orderAmount: number): Promise<PromoValidati
 getStatus(): Promise<CustomerLoyalty>
 getRewards(): Promise<LoyaltyReward[]>
 redeemReward(rewardId: string): Promise<RedemptionResult>
-getGoogleReviewInfo(restaurantId?: string): Promise<GoogleReviewInfoResponse>   // restaurant UUID required
+getQrCode(): Promise<Blob>                                                      // 300×300 PNG loyalty pass
+getGoogleReviewInfo(restaurantId?: string): Promise<GoogleReviewInfoResponse>   // UUID or slug (auto-resolved)
 getGoogleReviewStatus(): Promise<GoogleReviewStatusResponse>
 claimGoogleReview(data: GoogleReviewClaimRequest): Promise<GoogleReviewClaimDTO>
 uploadGoogleReviewProof(file: File | Blob): Promise<{ url: string }>
@@ -298,6 +321,7 @@ connect(config: LiveAgentSessionConfig): LiveAgentSession
 ```ts
 // LiveAgentSessionConfig
 { restaurantSlug: string; wsUrl?: string; grant?: string;
+  customerName?: string; stt?: string;
   onTranscript?: (role: 'user' | 'assistant', text: string) => void;
   onAudioMeta?: (m: { encoding?: string; sampleRate: number; channels?: number }) => void;
   onAudio?: (chunk: Uint8Array) => void;
@@ -306,6 +330,7 @@ connect(config: LiveAgentSessionConfig): LiveAgentSession
   onInterrupted?: () => void;
   onSessionEnded?: (reason?: string) => void;
   onTtsUnavailable?: (e: Error) => void;
+  onSttUnavailable?: (e: Error) => void;
   onError?: (e: Error) => void;
   onClose?: (info: { code: number; reason?: string }) => void }
 
@@ -314,7 +339,9 @@ on(event, listener): () => void
 off(event, listener): void
 sendText(text: string): void
 sendAudio(pcm: Uint8Array | ArrayBuffer | Blob): void
-confirmAction(actionId: string): void      // REQUIRED to apply an agent action
+sendAudioStreamEnd(): void                 // end of user speech turn
+sendCartState(items: Array<Record<string, unknown>>): void  // publish on-screen cart
+confirmAction(actionId: string, cartItems?: Array<Record<string, unknown>>): void  // REQUIRED to apply an agent action
 interrupt(): void
 getAudioMeta(): { encoding?: string; sampleRate: number; channels?: number } | null
 getStatus(): LiveAgentStatus
@@ -418,9 +445,9 @@ CustomerDto:          { id, restaurantId, email, firstName?, lastName?, phone?,
 OrderResponse:        { id, restaurantId, orderNumber, customerName, customerPhone,
                         customerEmail, customerAddress?, tableNumber?, items,
                         subtotal, tax, deliveryFee, total, currency, status,
-                        paymentMethod, paymentStatus, orderType,
+                        paymentMethod, paymentStatus, orderType, deliveryMethod?,
                         discountAmount?, tipAmount?, locale?,
-                        deliveryAddress?, deliveryInstructions?, cancellationReason?,
+                        deliveryAddress?, deliveryInstructions?, notes?, cancellationReason?,
                         trackingUrl?, estimatedTime?, estimatedDeliveryTime?,
                         actualDeliveryTime?, source?, createdAt, updatedAt? }
 
@@ -453,7 +480,9 @@ PublicCategory:       { id?, categoryId?, slug?, name, description?, displayOrde
 PublicProduct:        { id?, categoryId?, slug?, name, description?, url?, price,
                         currency?, imageUrl?, images?, isAvailable?, isFeatured?,
                         isPopular?, preparationTimeMinutes?, allergenInfo?, allergens?,
-                        supplements?, garnishes?, sizes?, updatedAt? }
+                        supplements?, garnishes?,
+                        sizes?: Array<{ id?, name, price?, description?, isDefault? }>,
+                        updatedAt? }
 
 ProductOption:        { id, name, price, isActive? }
 
@@ -502,10 +531,14 @@ CustomerOrder:        { id, orderNumber, customerName, customerEmail, customerPh
                         productName, quantity, price, totalPrice, specialInstructions? }> }
 
 CustomerNotification: { id, orderId?, title, message, notificationType, isRead,
-                        actionButtonText?, actionButtonUrl?, sentAt?, createdAt }
+                        success?, customerEmail?, restaurantId?, provider?,
+                        errorCode?, retryCount?, campaignName?,
+                        actionButtonText?, actionButtonUrl?, sentAt?, createdAt, updatedAt? }
 
-CustomerLoyalty:      { id?, totalPoints, availablePoints, lifetimePoints?, tier,
-                        totalVisits?, totalSpent?, currency?, lastVisit?,
+CustomerLoyalty:      { id?, customerId?, restaurantId?, totalPoints, availablePoints,
+                        lifetimePoints?, tier, totalVisits?, totalSpent?, currency?,
+                        lastVisit?, remiseValue?, qrPayload?, membershipCode?,
+                        customerName?, tierExpiry?, birthday?, active?, tenantId?,
                         tierConfig? }
 
 LoyaltyReward:        { id, name, pointsRequired, rewardType, isActive,
@@ -712,11 +745,18 @@ try {
 ```
 
 SDK-local errors worth handling explicitly: `MISSING_RESTAURANT_ID`,
-`INVALID_TABLE_ID`, `INVALID_RESTAURANT_ID`, `MISSING_ADDRESS`,
+`RESTAURANT_NOT_FOUND`, `INVALID_TABLE_ID`, `MISSING_ADDRESS`,
 `REFRESH_FAILED`, `INVALID_RESPONSE`, `NETWORK_ERROR`, `REQUEST_TIMEOUT`.
 
-Include `err.requestId` in the user-facing message when present — it maps
-directly to a backend log line and is the fastest path to support.
+Every `RestorinoApiError` exposes `status`, `code`/`error`, `retryable`,
+`field?`, `requestId?` and `retryAfterMs?`. Include `err.requestId` in the
+user-facing message when present — it maps directly to a backend log line and
+is the fastest path to support.
+
+> **Server rendering / Next.js Route Handlers:** create a per-request client
+> with `createServerClient({ baseUrl, restaurantId, cookieHeader, csrfToken })`.
+> Never share a module-level client for authenticated calls between requests.
+> Browser-only default clients rely on `document.cookie` for the CSRF token.
 
 ---
 
@@ -768,6 +808,8 @@ If you are about to write the left column, write the right one instead.
 Before shipping the generated app, verify every line:
 
 - [ ] `new RestorinoClient` has `credentials: 'include'` and **no** API key.
+- [ ] In server code, each request uses `createServerClient` (never a shared singleton).
+- [ ] Product sizes use `sizes[].id` → `items[].sizeId`; prices are revalidated server-side.
 - [ ] Every call targets the storefront/customer surface (§0 rule 6); nothing
       reaches admin, POS, driver or staff.
 - [ ] Login flow never reads `response.token`; session checks use `getMe()`.

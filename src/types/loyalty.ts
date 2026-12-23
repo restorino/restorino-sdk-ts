@@ -14,6 +14,8 @@ export type LoyaltyTier = 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
  */
 export interface CustomerLoyalty {
   id?: string;
+  customerId?: string;
+  restaurantId?: string;
   totalPoints: number;
   availablePoints: number;
   lifetimePoints?: number;
@@ -23,6 +25,19 @@ export interface CustomerLoyalty {
   totalSpent?: number;
   currency?: string;
   lastVisit?: string;
+  /** Remise fidélité applicable (`Map` sérialisée par CustomerController). */
+  remiseValue?: number;
+  /** Payload du pass QR fidélité. */
+  qrPayload?: string;
+  /** Code court du client pour le passage en caisse. */
+  membershipCode?: string;
+  customerName?: string;
+  tierExpiry?: string;
+  birthday?: string;
+  lastBirthdayReward?: string;
+  active?: boolean;
+  tenantId?: string;
+  customerIdentity?: Record<string, unknown>;
   tierConfig?: Record<string, unknown>;
 }
 
@@ -97,6 +112,12 @@ export interface GoogleReviewStatusResponse {
   reasonCannotClaim?: string;
   cooldownDaysRemaining?: number;
   activeClaim?: GoogleReviewClaimDTO | null;
+  /** Note minimale (incluse) requise pour réclamer (1-5). */
+  minRating?: number;
+  /** Une commande/visite antérieure est requise avant de réclamer. */
+  requirePriorVisit?: boolean;
+  /** Plafond de points accordés par réclamation. */
+  maxPointsPerClaim?: number;
 }
 
 /**
@@ -117,12 +138,19 @@ export interface GoogleReviewClaimDTO {
   id: string;
   customerId: string;
   restaurantId: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
   reviewerName: string;
   rating: number;
+  reviewComment?: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   pointsAwarded?: number;
   proofImageUrl?: string;
   rejectionReason?: string;
+  reviewedByUserId?: string;
+  reviewedByUserName?: string;
+  reviewedAt?: string;
   createdAt: string;
   updatedAt?: string;
 }

@@ -98,7 +98,6 @@ export class RestorinoClient {
     return this.http.getRefreshToken();
   }
 
-
   /**
    * Définit manuellement le token JWT client (et optionnellement son refresh token).
    */
@@ -167,3 +166,19 @@ export class RestorinoClient {
   }
 }
 
+/**
+ * Crée un client éphémère pour une requête serveur (Next.js Route Handler,
+ * Server Action, SSR).
+ *
+ * À appeler **une fois par requête**, jamais dans un module singleton :
+ * l'état d'authentification reste confiné à cette instance (stockage mémoire)
+ * et `cookieHeader`/`csrfToken` transmis portent la session de la requête
+ * courante. Les navigateurs doivent continuer à utiliser `new RestorinoClient`
+ * (cookies HttpOnly gérés par le navigateur).
+ */
+export function createServerClient(config: RestorinoClientConfig): RestorinoClient {
+  return new RestorinoClient({
+    ...config,
+    storageType: 'memory'
+  });
+}

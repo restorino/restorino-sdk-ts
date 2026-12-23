@@ -153,11 +153,14 @@ export class AuthModule {
    * Modification du mot de passe du client connecté.
    */
   public async changePassword(data: ChangePasswordRequest): Promise<void> {
-    return this.http.request<void>('/api/auth/customers/change-password', {
+    await this.http.request<void>('/api/auth/customers/change-password', {
       method: 'POST',
       body: data,
       requiresAuth: true
     });
+    // Le backend blackliste le jeton courant, révoque la famille et efface les
+    // cookies : la session est terminée côté serveur, on aligne l'état local.
+    this.http.clearTokens();
   }
 
   /**

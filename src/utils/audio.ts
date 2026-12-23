@@ -54,7 +54,8 @@ const MAX_SCHEDULE_AHEAD_SECONDS = 2;
 export function createPcmPlayer(options: PcmPlayerOptions = {}): PcmPlayer {
   const AudioCtor: typeof AudioContext | undefined =
     typeof window !== 'undefined'
-      ? (window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
+      ? (window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
       : undefined;
 
   let sampleRate = options.sampleRate && options.sampleRate > 0 ? options.sampleRate : 24000;

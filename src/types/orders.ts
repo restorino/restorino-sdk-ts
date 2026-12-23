@@ -25,7 +25,10 @@ export interface CustomerLocation {
   /** Obligatoire dès que `customerLocation` est fourni. */
   latitude: number;
   longitude: number;
-  /** Alternative aux coordonnées : une adresse non vide suffit pour livrer. */
+  /**
+   * Adresse textuelle. Pour `deliveryMethod: 'delivery'`, le backend exige
+   * aussi `latitude`/`longitude` (sinon 400 `GPS_COORDINATES_REQUIRED`).
+   */
   address?: string;
   city?: string;
   postalCode?: string;
@@ -59,6 +62,8 @@ export interface OrderItemRequest {
   totalPrice: number;
   categoryId?: string;
   categoryName?: string;
+  /** Taille choisie (`PublicProduct.sizes[].id`) ; le serveur revalide le prix. */
+  sizeId?: string;
   specialInstructions?: string;
   supplements?: OrderItemSupplement[];
   garnish?: OrderItemGarnish;
@@ -160,6 +165,12 @@ export interface OrderResponse {
   paymentMethod: string | null;
   paymentStatus: string;
   orderType: OrderType;
+  /**
+   * Mode de livraison tel que sérialisé (`delivery|takeout|dine-in` ou legacy).
+   * Dans le suivi (`OrderTrackingResponse`), le backend sérialise le dine-in
+   * en `dine_in` (souligné) — ne pas comparer strictement à `dine-in`.
+   */
+  deliveryMethod?: string;
   /** Remise appliquée (code promo, fidélité). */
   discountAmount?: number;
   /** Pourboire ajouté à la commande. */
@@ -168,6 +179,8 @@ export interface OrderResponse {
   locale?: string;
   deliveryAddress?: string;
   deliveryInstructions?: string;
+  /** Notes libres de la commande (`OrderResponse.notes`). */
+  notes?: string;
   cancellationReason?: string;
   trackingUrl?: string;
   estimatedTime?: number;

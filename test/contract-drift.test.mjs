@@ -25,7 +25,75 @@ const snapshot = JSON.parse(
 test('Contract: snapshot covers every endpoint the SDK calls', () => {
   assert.deepEqual(snapshot.missingEndpoints, [], 'SDK calls endpoints absent from the backend spec');
   assert.deepEqual(snapshot.missingSchemas, [], 'SDK mirrors schemas absent from the backend spec');
-  assert.ok(Object.keys(snapshot.endpoints).length >= 70, 'snapshot looks truncated');
+  assert.ok(Object.keys(snapshot.endpoints).length >= 81, 'snapshot looks truncated');
+  assert.ok(snapshot.totals.paths >= 804, 'snapshot predates the current backend spec');
+  assert.ok(snapshot.totals.schemas >= 441, 'snapshot predates the current backend schemas');
+});
+
+test('Contract: every tracked endpoint captures a response schema', () => {
+  const missing = Object.entries(snapshot.endpoints)
+    .filter(([, entry]) => !entry.response)
+    .map(([endpoint]) => endpoint);
+  assert.deepEqual(missing, [], 'endpoints without any captured response schema');
+
+  // Generic `{ type: object }` handlers (mostly ResponseEntity<Object>/Map)
+  // still hide their properties from springdoc. Do not let the count grow:
+  // every new endpoint must return a concrete DTO so it is captured here.
+  const generic = Object.values(snapshot.endpoints).filter(
+    (entry) => entry.response && 'required' in entry.response && Object.keys(entry.response.properties ?? {}).length === 0
+  ).length;
+  assert.ok(generic <= 31, `generic response schemas increased to ${generic} — add explicit response DTOs`);
+});
+
+test('Contract: audit-fixed storefront endpoints keep concrete response shapes', () => {
+  const response = (endpoint) => snapshot.endpoints[endpoint]?.response;
+
+  const hours = response('GET /api/restaurant-hours/{restaurantId}/business-hours/public');
+  assert.equal(hours?.type, 'array');
+  assert.ok(hours.items?.properties?.isOpen === 'boolean');
+
+  const special = response('GET /api/restaurant-hours/{restaurantId}/special-hours/public');
+  assert.equal(special?.type, 'array');
+  assert.ok('open' in special.items.properties);
+
+  const hoursStatus = response('GET /api/restaurant-hours/{restaurantId}/status');
+  assert.ok('currentlyOpen' in hoursStatus.properties);
+
+  const external = response('GET /api/v1/reviews/external/public/{restaurantId}');
+  for (const field of ['averageRating', 'totalReviews', 'reviews']) {
+    assert.ok(field in external.properties, `ExternalReviewSummaryResponse.${field} missing`);
+  }
+
+  const related = response('GET /api/menu/restaurant/{restaurantId}/products/{productId}/related');
+  assert.equal(related?.type, 'array');
+  assert.ok('sizes' in related.items.properties);
+
+  const qr = response('GET /api/customers/loyalty/qrcode');
+  assert.deepEqual(qr, { type: 'string', format: 'byte' });
+
+  const menuCategories = response('GET /api/customers/menu/categories');
+  assert.equal(menuCategories?.type, 'array');
+  assert.ok('isActive' in menuCategories.items.properties, 'CustomerMenuCategoryDto.isActive missing');
+  assert.ok('images' in menuCategories.items.properties, 'CustomerMenuCategoryDto.images missing');
+
+  const menuProducts = response('GET /api/customers/menu/products');
+  assert.equal(menuProducts?.type, 'array');
+  for (const field of ['id', 'price', 'isAvailable', 'images', 'sizes']) {
+    assert.ok(field in menuProducts.items.properties, `CustomerMenuProductDto.${field} missing`);
+  }
+
+  const menuProduct = response('GET /api/customers/menu/products/{id}');
+  assert.ok('isAvailable' in menuProduct.properties, 'CustomerMenuProductDto.isAvailable missing');
+
+  for (const endpoint of [
+    'GET /api/customers/menu/beverages',
+    'GET /api/customers/menu/garnishes',
+    'GET /api/customers/menu/supplements'
+  ]) {
+    const options = response(endpoint);
+    assert.equal(options?.type, 'array');
+    assert.ok('isActive' in options.items.properties, `${endpoint} options must expose isActive`);
+  }
 });
 
 test('Contract: critical order endpoints still exist', () => {
@@ -62,11 +130,12 @@ test('Contract: order payload fields the SDK sends still exist', () => {
   const item = snapshot.schemas.VitrineOrderItemRequest;
   assert.ok(item.required.includes('totalPrice'), 'item.totalPrice is no longer required');
   assert.ok('supplements' in item.properties, 'item.supplements disappeared');
+  assert.ok('sizeId' in item.properties, 'item.sizeId disappeared');
 });
 
 test('Contract: response field names the SDK reads still exist', () => {
   const expectations = [
-    ['OrderResponse', ['total', 'subtotal', 'tax', 'deliveryFee', 'orderType', 'trackingUrl']],
+    ['OrderResponse', ['total', 'subtotal', 'tax', 'deliveryFee', 'orderType', 'trackingUrl', 'notes', 'deliveryMethod']],
     ['TrackOrderResponse', ['orderId', 'status', 'canBeCancelled']],
     ['PublicTrackingResponse', ['deliveryStatus', 'driverLatitude', 'driverLongitude', 'progressSteps']],
     ['PublicVitrineResponse', ['restaurantId', 'cuisineType', 'coverImageUrl']],

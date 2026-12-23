@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "totals": {
-    "paths": 769,
-    "schemas": 413
+    "paths": 804,
+    "schemas": 446
   },
   "endpoints": {
     "POST /api/auth/customers/login": {
@@ -16,7 +16,17 @@
           "restaurantId": "string"
         }
       },
-      "response": null
+      "response": {
+        "ref": "CustomerAuthResponse",
+        "required": [],
+        "properties": {
+          "customer": "ref:CustomerDto",
+          "expiresAt": "string",
+          "loyalty": "ref:LoyaltyInfo",
+          "refreshToken": "string",
+          "token": "string"
+        }
+      }
     },
     "POST /api/auth/customers/register": {
       "request": {
@@ -33,7 +43,17 @@
           "restaurantId": "string"
         }
       },
-      "response": null
+      "response": {
+        "ref": "CustomerAuthResponse",
+        "required": [],
+        "properties": {
+          "customer": "ref:CustomerDto",
+          "expiresAt": "string",
+          "loyalty": "ref:LoyaltyInfo",
+          "refreshToken": "string",
+          "token": "string"
+        }
+      }
     },
     "POST /api/auth/customers/google": {
       "request": {
@@ -44,11 +64,27 @@
           "restaurantId": "string"
         }
       },
-      "response": null
+      "response": {
+        "ref": "CustomerAuthResponse",
+        "required": [],
+        "properties": {
+          "customer": "ref:CustomerDto",
+          "expiresAt": "string",
+          "loyalty": "ref:LoyaltyInfo",
+          "refreshToken": "string",
+          "token": "string"
+        }
+      }
     },
     "POST /api/auth/customers/logout": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "MessageResponse",
+        "required": [],
+        "properties": {
+          "message": "string"
+        }
+      }
     },
     "POST /api/auth/customers/change-password": {
       "request": {
@@ -64,23 +100,55 @@
           "newPassword": "string"
         }
       },
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/auth/customers/me": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "CustomerAuthResponse",
+        "required": [],
+        "properties": {
+          "customer": "ref:CustomerDto",
+          "expiresAt": "string",
+          "loyalty": "ref:LoyaltyInfo",
+          "refreshToken": "string",
+          "token": "string"
+        }
+      }
     },
     "POST /api/auth/refresh": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "RefreshTokenResponse",
+        "required": [],
+        "properties": {
+          "refreshToken": "string",
+          "token": "string"
+        }
+      }
     },
     "POST /api/customers/verify-email/request": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "MessageResponse",
+        "required": [],
+        "properties": {
+          "message": "string"
+        }
+      }
     },
     "GET /api/customers/verify-email": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "MessageResponse",
+        "required": [],
+        "properties": {
+          "message": "string"
+        }
+      }
     },
     "POST /api/customers/password/reset-request": {
       "request": {
@@ -91,7 +159,13 @@
           "restaurantId": "string"
         }
       },
-      "response": null
+      "response": {
+        "ref": "MessageResponse",
+        "required": [],
+        "properties": {
+          "message": "string"
+        }
+      }
     },
     "POST /api/customers/password/reset-confirm": {
       "request": {
@@ -104,7 +178,13 @@
           "restaurantId": "string"
         }
       },
-      "response": null
+      "response": {
+        "ref": "MessageResponse",
+        "required": [],
+        "properties": {
+          "message": "string"
+        }
+      }
     },
     "POST /api/public/restaurants/search": {
       "request": {
@@ -125,77 +205,267 @@
           "searchTerm": "string",
           "sortBy": "string",
           "sortDirection": "string"
+        },
+        "enums": {
+          "sortBy": [
+            "distance",
+            "rating",
+            "price",
+            "name",
+            "popularity"
+          ],
+          "sortDirection": [
+            "asc",
+            "desc"
+          ]
         }
       },
-      "response": null
+      "response": {
+        "ref": "PageRestaurantSearchResponse",
+        "required": [],
+        "properties": {
+          "content": "array:RestaurantSearchResponse",
+          "empty": "boolean",
+          "first": "boolean",
+          "last": "boolean",
+          "number": "integer",
+          "numberOfElements": "integer",
+          "pageable": "ref:PageableObject",
+          "size": "integer",
+          "sort": "ref:SortObject",
+          "totalElements": "integer",
+          "totalPages": "integer"
+        }
+      }
     },
     "GET /api/public/restaurants/popular": {
       "request": null,
-      "response": null
+      "response": {
+        "type": "array",
+        "items": {
+          "ref": "RestaurantSearchResponse",
+          "required": [],
+          "properties": {
+            "acceptingOrders": "boolean",
+            "address": "string",
+            "canDeliver": "boolean",
+            "city": "string",
+            "coverImageUrl": "string",
+            "cuisineType": "string",
+            "deliveryFee": "number",
+            "deliveryMethods": "array:string",
+            "description": "string",
+            "distanceKm": "number",
+            "estimatedDeliveryMinutes": "integer",
+            "featured": "boolean",
+            "isOpen": "boolean",
+            "latitude": "number",
+            "logoUrl": "string",
+            "longitude": "number",
+            "minimumOrderAmount": "number",
+            "name": "string",
+            "nextAvailableSlot": "string",
+            "openingHours": "string",
+            "paymentMethods": "array:string",
+            "phone": "string",
+            "popularDishes": "array:string",
+            "preparationTimeMinutes": "integer",
+            "priceRange": "integer",
+            "rating": "number",
+            "restaurantId": "string",
+            "reviewCount": "integer",
+            "specialOffer": "string",
+            "urlSlug": "string"
+          }
+        }
+      }
     },
     "GET /api/public/restaurants/cuisines": {
       "request": null,
-      "response": null
+      "response": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
     },
     "GET /api/public/restaurants/{restaurantId}": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "PublicVitrineResponse",
+        "required": [],
+        "properties": {
+          "acceptingOrders": "boolean",
+          "address": "string",
+          "averageRating": "number",
+          "canDeliverToCustomer": "boolean",
+          "city": "string",
+          "coverImageUrl": "string",
+          "cuisineType": "string",
+          "currentOrderProcessingTime": "string",
+          "customCss": "string",
+          "deliveryFee": "number",
+          "deliveryFeeToCustomer": "number",
+          "deliveryMethods": "array:string",
+          "deliveryTimeToCustomer": "integer",
+          "description": "string",
+          "distanceFromCustomer": "number",
+          "email": "string",
+          "estimatedDeliveryMinutes": "integer",
+          "featured": "boolean",
+          "freeDeliveryThreshold": "number",
+          "galleryImages": "array:string",
+          "hasLoyaltyProgram": "boolean",
+          "hasTableReservations": "boolean",
+          "isOpen": "boolean",
+          "location": "ref:CustomerLocation",
+          "logoUrl": "string",
+          "menu": "array:MenuCategoryResponse",
+          "metaDescription": "string",
+          "metaTitle": "string",
+          "minimumOrderAmount": "number",
+          "name": "string",
+          "nextAvailableSlot": "string",
+          "notices": "array:string",
+          "openingHours": "object",
+          "paymentMethods": "array:string",
+          "phone": "string",
+          "popularDishes": "array:string",
+          "preparationTimeMinutes": "integer",
+          "priceRange": "integer",
+          "primaryColor": "string",
+          "restaurantId": "string",
+          "secondaryColor": "string",
+          "socialMediaLinks": "object",
+          "specialHours": "array:string",
+          "specialOffers": "array:string",
+          "tags": "array:string",
+          "totalReviews": "integer",
+          "urlSlug": "string"
+        }
+      }
     },
     "GET /api/public/restaurants/{restaurantId}/delivery-check": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/restaurants/{restaurantId}/status": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/restaurants/{restaurantId}/reviews": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/restaurants/{restaurantId}/menu": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/menu/{tenantOrSlug}/{categorySlug}": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "Category",
+        "required": [],
+        "properties": {
+          "description": "string",
+          "displayOrder": "integer",
+          "isActive": "boolean",
+          "name": "string",
+          "products": "array:Product",
+          "slug": "string",
+          "updatedAt": "string",
+          "url": "string"
+        }
+      }
     },
     "GET /api/public/menu/{tenantOrSlug}/{categorySlug}/{productSlug}": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "Product",
+        "required": [],
+        "properties": {
+          "allergenInfo": "string",
+          "currency": "string",
+          "description": "string",
+          "images": "array:string",
+          "isAvailable": "boolean",
+          "isFeatured": "boolean",
+          "name": "string",
+          "preparationTimeMinutes": "integer",
+          "price": "number",
+          "slug": "string",
+          "updatedAt": "string",
+          "url": "string"
+        }
+      }
     },
     "GET /api/public/seo/{tenantOrSlug}/meta": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/seo/{tenantOrSlug}/meta/category/{categorySlug}": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/seo/{tenantOrSlug}/meta/product/{productSlug}": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/testimonials/subdomain/{subdomain}": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/testimonials/{restaurantId}": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/vitrine/{tenantId}/public": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/vitrine/resolve-domain": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/vitrine/{tenantId}/schema.json": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "POST /api/public/restaurants/{restaurantId}/orders": {
       "request": {
@@ -234,9 +504,30 @@
           "tax": "number",
           "termsAccepted": "boolean",
           "total": "number"
+        },
+        "enums": {
+          "deliveryMethod": [
+            "delivery",
+            "takeout",
+            "dine-in"
+          ],
+          "locale": [
+            "fr",
+            "en",
+            "ar"
+          ],
+          "paymentMethod": [
+            "card",
+            "cash",
+            "paypal",
+            "mobile"
+          ]
         }
       },
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "POST /api/public/restaurants/{restaurantId}/orders/estimate-delivery": {
       "request": {
@@ -253,27 +544,140 @@
           "preferredTime": "string"
         }
       },
-      "response": null
+      "response": {
+        "ref": "EstimateDeliveryResponse",
+        "required": [],
+        "properties": {
+          "additionalInfo": "string",
+          "deliveryFee": "number",
+          "distanceKm": "number",
+          "estimatedDeliveryMinutes": "integer",
+          "estimatedDeliveryTime": "string",
+          "freeDeliveryApplies": "boolean",
+          "minimumOrderValue": "number",
+          "nextAvailableSlot": "string",
+          "withinDeliveryZone": "boolean"
+        }
+      }
     },
     "GET /api/public/restaurants/{restaurantId}/orders/{orderId}/track": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "TrackOrderResponse",
+        "required": [],
+        "properties": {
+          "actualDeliveryTime": "string",
+          "canBeCancelled": "boolean",
+          "contactInfo": "ref:ContactInfo",
+          "deliveryAddress": "string",
+          "deliveryMethod": "string",
+          "deliveryTracking": "ref:DeliveryTracking",
+          "estimatedDeliveryTime": "string",
+          "orderId": "string",
+          "orderNumber": "string",
+          "orderTime": "string",
+          "paymentMethod": "string",
+          "paymentStatus": "string",
+          "progress": "array:OrderProgress",
+          "restaurant": "ref:RestaurantInfo",
+          "status": "string",
+          "statusDescription": "string",
+          "totalAmount": "number"
+        }
+      }
     },
     "POST /api/public/restaurants/{restaurantId}/orders/{orderId}/cancel": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "OrderResponse",
+        "required": [],
+        "properties": {
+          "actualDeliveryTime": "string",
+          "cancellationReason": "string",
+          "createdAt": "string",
+          "currency": "string",
+          "customerAddress": "string",
+          "customerEmail": "string",
+          "customerName": "string",
+          "customerPhone": "string",
+          "deliveryAddress": "string",
+          "deliveryFee": "number",
+          "deliveryInstructions": "string",
+          "deliveryMethod": "string",
+          "discountAmount": "number",
+          "estimatedDeliveryTime": "string",
+          "estimatedTime": "integer",
+          "id": "string",
+          "items": "array:OrderItemResponse",
+          "locale": "string",
+          "notes": "string",
+          "orderNumber": "string",
+          "orderType": "string",
+          "paymentMethod": "string",
+          "paymentStatus": "string",
+          "restaurantId": "string",
+          "source": "string",
+          "status": "string",
+          "subtotal": "number",
+          "tableNumber": "string",
+          "tax": "number",
+          "tipAmount": "number",
+          "total": "number",
+          "trackingUrl": "string",
+          "updatedAt": "string"
+        }
+      }
     },
     "GET /api/public/restaurants/{restaurantId}/orders/track-link": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "TrackOrderResponse",
+        "required": [],
+        "properties": {
+          "actualDeliveryTime": "string",
+          "canBeCancelled": "boolean",
+          "contactInfo": "ref:ContactInfo",
+          "deliveryAddress": "string",
+          "deliveryMethod": "string",
+          "deliveryTracking": "ref:DeliveryTracking",
+          "estimatedDeliveryTime": "string",
+          "orderId": "string",
+          "orderNumber": "string",
+          "orderTime": "string",
+          "paymentMethod": "string",
+          "paymentStatus": "string",
+          "progress": "array:OrderProgress",
+          "restaurant": "ref:RestaurantInfo",
+          "status": "string",
+          "statusDescription": "string",
+          "totalAmount": "number"
+        }
+      }
     },
     "GET /api/public/restaurants/{restaurantId}/orders/menu": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/restaurants/{restaurantId}/orders/settings": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "PublicRestaurantSettingsResponse",
+        "required": [],
+        "properties": {
+          "acceptingOrders": "boolean",
+          "currency": "string",
+          "id": "string",
+          "logoUrl": "string",
+          "maxDineInDistanceMeters": "number",
+          "name": "string",
+          "primaryColor": "string",
+          "secondaryColor": "string",
+          "taxRate": "number"
+        }
+      }
     },
     "POST /api/public/restaurants/{restaurantId}/orders/reservations": {
       "request": {
@@ -296,38 +700,184 @@
           "tableNumber": "string"
         }
       },
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/restaurants/{restaurantId}/orders/reservations/{reservationNumber}/track": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "ReservationResponse",
+        "required": [],
+        "properties": {
+          "cancellationReason": "string",
+          "cancelledAt": "string",
+          "confirmedAt": "string",
+          "createdAt": "string",
+          "customerDistanceMeters": "number",
+          "customerEmail": "string",
+          "customerGpsAccuracyMeters": "number",
+          "customerLatitude": "number",
+          "customerLongitude": "number",
+          "customerName": "string",
+          "customerPhone": "string",
+          "gpsVerifiedAt": "string",
+          "id": "string",
+          "notes": "string",
+          "numberOfGuests": "integer",
+          "reservationDate": "string",
+          "reservationNumber": "string",
+          "restaurantId": "string",
+          "specialRequests": "string",
+          "status": "string",
+          "tableId": "string",
+          "tableNumber": "string",
+          "updatedAt": "string"
+        },
+        "enums": {
+          "status": [
+            "PENDING",
+            "CONFIRMED",
+            "CANCELLED",
+            "COMPLETED",
+            "NO_SHOW"
+          ]
+        }
+      }
     },
     "POST /api/public/restaurants/{restaurantId}/orders/reservations/{reservationNumber}/cancel": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "ReservationResponse",
+        "required": [],
+        "properties": {
+          "cancellationReason": "string",
+          "cancelledAt": "string",
+          "confirmedAt": "string",
+          "createdAt": "string",
+          "customerDistanceMeters": "number",
+          "customerEmail": "string",
+          "customerGpsAccuracyMeters": "number",
+          "customerLatitude": "number",
+          "customerLongitude": "number",
+          "customerName": "string",
+          "customerPhone": "string",
+          "gpsVerifiedAt": "string",
+          "id": "string",
+          "notes": "string",
+          "numberOfGuests": "integer",
+          "reservationDate": "string",
+          "reservationNumber": "string",
+          "restaurantId": "string",
+          "specialRequests": "string",
+          "status": "string",
+          "tableId": "string",
+          "tableNumber": "string",
+          "updatedAt": "string"
+        },
+        "enums": {
+          "status": [
+            "PENDING",
+            "CONFIRMED",
+            "CANCELLED",
+            "COMPLETED",
+            "NO_SHOW"
+          ]
+        }
+      }
     },
     "GET /api/public/restaurants/{restaurantId}/tables/{tableId}": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "PublicTableResponse",
+        "required": [],
+        "properties": {
+          "capacity": "integer",
+          "floorId": "string",
+          "id": "string",
+          "isActive": "boolean",
+          "name": "string",
+          "restaurantId": "string",
+          "shape": "string",
+          "status": "string",
+          "tableNumber": "integer",
+          "tableSessionToken": "string"
+        },
+        "enums": {
+          "shape": [
+            "SQUARE",
+            "ROUND",
+            "RECTANGLE",
+            "OVAL"
+          ],
+          "status": [
+            "AVAILABLE",
+            "OCCUPIED",
+            "RESERVED",
+            "CLEANING",
+            "BLOCKED",
+            "MERGED"
+          ]
+        }
+      }
     },
     "GET /api/customers/me": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "CustomerDto",
+        "required": [],
+        "properties": {
+          "active": "boolean",
+          "avatar": "string",
+          "createdAt": "string",
+          "email": "string",
+          "emailVerified": "boolean",
+          "firstName": "string",
+          "id": "string",
+          "lastLoginAt": "string",
+          "lastName": "string",
+          "phone": "string",
+          "restaurantId": "string"
+        }
+      }
     },
     "PUT /api/customers/me": {
       "request": {
         "required": [],
         "properties": {}
       },
-      "response": null
+      "response": {
+        "ref": "CustomerDto",
+        "required": [],
+        "properties": {
+          "active": "boolean",
+          "avatar": "string",
+          "createdAt": "string",
+          "email": "string",
+          "emailVerified": "boolean",
+          "firstName": "string",
+          "id": "string",
+          "lastLoginAt": "string",
+          "lastName": "string",
+          "phone": "string",
+          "restaurantId": "string"
+        }
+      }
     },
     "GET /api/customers/orders": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/customers/orders/{orderId}": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "POST /api/customers/orders/{orderId}/rate": {
       "request": {
@@ -340,63 +890,307 @@
           "serviceRating": "integer"
         }
       },
-      "response": null
+      "response": {
+        "ref": "OrderRatingDTO",
+        "required": [],
+        "properties": {
+          "createdAt": "string",
+          "customerId": "string",
+          "deliverySpeedRating": "integer",
+          "foodQualityRating": "integer",
+          "helpfulCount": "integer",
+          "id": "string",
+          "isApproved": "boolean",
+          "isPublic": "boolean",
+          "orderId": "string",
+          "overallRating": "integer",
+          "respondedAt": "string",
+          "restaurantId": "string",
+          "restaurantResponse": "string",
+          "reviewText": "string",
+          "serviceRating": "integer"
+        }
+      }
     },
     "GET /api/customers/ratings": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "PageOrderRatingDTO",
+        "required": [],
+        "properties": {
+          "content": "array:OrderRatingDTO",
+          "empty": "boolean",
+          "first": "boolean",
+          "last": "boolean",
+          "number": "integer",
+          "numberOfElements": "integer",
+          "pageable": "ref:PageableObject",
+          "size": "integer",
+          "sort": "ref:SortObject",
+          "totalElements": "integer",
+          "totalPages": "integer"
+        }
+      }
     },
     "GET /api/customers/referral-code": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "ReferralCodeResponse",
+        "required": [],
+        "properties": {
+          "referralCode": "string",
+          "shareUrl": "string"
+        }
+      }
     },
     "POST /api/customers/apply-referral": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "MessageResponse",
+        "required": [],
+        "properties": {
+          "message": "string"
+        }
+      }
     },
     "GET /api/customers/referrals": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/notifications/customers/my-inbox": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "PageNotificationInboxItemResponse",
+        "required": [],
+        "properties": {
+          "content": "array:NotificationInboxItemResponse",
+          "empty": "boolean",
+          "first": "boolean",
+          "last": "boolean",
+          "number": "integer",
+          "numberOfElements": "integer",
+          "pageable": "ref:PageableObject",
+          "size": "integer",
+          "sort": "ref:SortObject",
+          "totalElements": "integer",
+          "totalPages": "integer"
+        }
+      }
     },
     "GET /api/notifications/customers/my-inbox/unread-count": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "PUT /api/notifications/customers/my-inbox/{id}/read": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "PUT /api/notifications/customers/my-inbox/read-all": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/customers/menu/categories": {
       "request": null,
-      "response": null
+      "response": {
+        "type": "array",
+        "items": {
+          "ref": "CustomerMenuCategoryDto",
+          "required": [],
+          "properties": {
+            "createdAt": "string",
+            "deletedAt": "string",
+            "description": "string",
+            "displayOrder": "integer",
+            "id": "string",
+            "images": "array:string",
+            "isActive": "boolean",
+            "name": "string",
+            "preparationStation": "string",
+            "restaurantId": "string",
+            "slug": "string",
+            "updatedAt": "string"
+          }
+        }
+      }
     },
     "GET /api/customers/menu/products": {
       "request": null,
-      "response": null
+      "response": {
+        "type": "array",
+        "items": {
+          "ref": "CustomerMenuProductDto",
+          "required": [],
+          "properties": {
+            "allergenInfo": "string",
+            "calories": "integer",
+            "categoryId": "string",
+            "createdAt": "string",
+            "deletedAt": "string",
+            "description": "string",
+            "dietaryInfo": "string",
+            "displayOrder": "integer",
+            "id": "string",
+            "images": "array:string",
+            "isAvailable": "boolean",
+            "isFeatured": "boolean",
+            "isGlutenFree": "boolean",
+            "isVegan": "boolean",
+            "isVegetarian": "boolean",
+            "name": "string",
+            "preparationStation": "string",
+            "preparationTimeMinutes": "integer",
+            "price": "number",
+            "restaurantId": "string",
+            "sizes": "array:CustomerMenuProductSizeDto",
+            "sku": "string",
+            "slug": "string",
+            "taxRate": "number",
+            "updatedAt": "string"
+          }
+        }
+      }
     },
     "GET /api/customers/menu/products/{id}": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "CustomerMenuProductDto",
+        "required": [],
+        "properties": {
+          "allergenInfo": "string",
+          "calories": "integer",
+          "categoryId": "string",
+          "createdAt": "string",
+          "deletedAt": "string",
+          "description": "string",
+          "dietaryInfo": "string",
+          "displayOrder": "integer",
+          "id": "string",
+          "images": "array:string",
+          "isAvailable": "boolean",
+          "isFeatured": "boolean",
+          "isGlutenFree": "boolean",
+          "isVegan": "boolean",
+          "isVegetarian": "boolean",
+          "name": "string",
+          "preparationStation": "string",
+          "preparationTimeMinutes": "integer",
+          "price": "number",
+          "restaurantId": "string",
+          "sizes": "array:CustomerMenuProductSizeDto",
+          "sku": "string",
+          "slug": "string",
+          "taxRate": "number",
+          "updatedAt": "string"
+        }
+      }
     },
     "GET /api/customers/menu/supplements": {
       "request": null,
-      "response": null
+      "response": {
+        "type": "array",
+        "items": {
+          "ref": "CustomerMenuOptionDto",
+          "required": [],
+          "properties": {
+            "alcoholContent": "number",
+            "alcoholic": "boolean",
+            "category": "string",
+            "createdAt": "string",
+            "description": "string",
+            "displayOrder": "integer",
+            "id": "string",
+            "images": "array:string",
+            "isActive": "boolean",
+            "isDefault": "boolean",
+            "isIncluded": "boolean",
+            "name": "string",
+            "price": "number",
+            "productId": "string",
+            "restaurantId": "string",
+            "size": "string",
+            "sortOrder": "integer",
+            "temperature": "string",
+            "type": "string",
+            "updatedAt": "string"
+          }
+        }
+      }
     },
     "GET /api/customers/menu/garnishes": {
       "request": null,
-      "response": null
+      "response": {
+        "type": "array",
+        "items": {
+          "ref": "CustomerMenuOptionDto",
+          "required": [],
+          "properties": {
+            "alcoholContent": "number",
+            "alcoholic": "boolean",
+            "category": "string",
+            "createdAt": "string",
+            "description": "string",
+            "displayOrder": "integer",
+            "id": "string",
+            "images": "array:string",
+            "isActive": "boolean",
+            "isDefault": "boolean",
+            "isIncluded": "boolean",
+            "name": "string",
+            "price": "number",
+            "productId": "string",
+            "restaurantId": "string",
+            "size": "string",
+            "sortOrder": "integer",
+            "temperature": "string",
+            "type": "string",
+            "updatedAt": "string"
+          }
+        }
+      }
     },
     "GET /api/customers/menu/beverages": {
       "request": null,
-      "response": null
+      "response": {
+        "type": "array",
+        "items": {
+          "ref": "CustomerMenuOptionDto",
+          "required": [],
+          "properties": {
+            "alcoholContent": "number",
+            "alcoholic": "boolean",
+            "category": "string",
+            "createdAt": "string",
+            "description": "string",
+            "displayOrder": "integer",
+            "id": "string",
+            "images": "array:string",
+            "isActive": "boolean",
+            "isDefault": "boolean",
+            "isIncluded": "boolean",
+            "name": "string",
+            "price": "number",
+            "productId": "string",
+            "restaurantId": "string",
+            "size": "string",
+            "sortOrder": "integer",
+            "temperature": "string",
+            "type": "string",
+            "updatedAt": "string"
+          }
+        }
+      }
     },
     "POST /api/customers/testimonials": {
       "request": {
@@ -409,38 +1203,176 @@
           "rating": "integer"
         }
       },
-      "response": null
+      "response": {
+        "ref": "TestimonialResponse",
+        "required": [],
+        "properties": {
+          "approvedAt": "string",
+          "approvedBy": "string",
+          "approverName": "string",
+          "content": "string",
+          "createdAt": "string",
+          "customerId": "string",
+          "customerName": "string",
+          "id": "string",
+          "pointsAwarded": "integer",
+          "rating": "integer",
+          "rejectionReason": "string",
+          "restaurantId": "string",
+          "status": "string"
+        },
+        "enums": {
+          "status": [
+            "PENDING",
+            "APPROVED",
+            "REJECTED"
+          ]
+        }
+      }
     },
     "GET /api/customers/testimonials": {
       "request": null,
-      "response": null
+      "response": {
+        "type": "array",
+        "items": {
+          "ref": "TestimonialResponse",
+          "required": [],
+          "properties": {
+            "approvedAt": "string",
+            "approvedBy": "string",
+            "approverName": "string",
+            "content": "string",
+            "createdAt": "string",
+            "customerId": "string",
+            "customerName": "string",
+            "id": "string",
+            "pointsAwarded": "integer",
+            "rating": "integer",
+            "rejectionReason": "string",
+            "restaurantId": "string",
+            "status": "string"
+          },
+          "enums": {
+            "status": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          }
+        }
+      }
     },
     "POST /api/customers/promo/validate": {
       "request": {
         "required": [],
         "properties": {}
       },
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/customers/loyalty": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/customers/loyalty/rewards": {
       "request": null,
-      "response": null
+      "response": {
+        "type": "array",
+        "items": {
+          "ref": "LoyaltyReward",
+          "required": [],
+          "properties": {
+            "available": "boolean",
+            "createdAt": "string",
+            "description": "string",
+            "discountAmount": "number",
+            "discountPercentage": "integer",
+            "id": "string",
+            "imageUrl": "string",
+            "isActive": "boolean",
+            "maxRedemptionsPerCustomer": "integer",
+            "minOrderAmount": "number",
+            "name": "string",
+            "pointsRequired": "integer",
+            "requiredTier": "string",
+            "restaurantId": "string",
+            "rewardType": "string",
+            "tenantId": "string",
+            "totalAvailable": "integer",
+            "totalRedeemed": "integer",
+            "updatedAt": "string",
+            "validFrom": "string",
+            "validUntil": "string"
+          },
+          "enums": {
+            "requiredTier": [
+              "BRONZE",
+              "SILVER",
+              "GOLD",
+              "PLATINUM"
+            ],
+            "rewardType": [
+              "DISCOUNT",
+              "PERCENTAGE",
+              "FREE_ITEM",
+              "CASHBACK",
+              "CUSTOM"
+            ]
+          }
+        }
+      }
     },
     "POST /api/customers/loyalty/rewards/{rewardId}/redeem": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/restaurants/{restaurantId}/google-review-info": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "GoogleReviewConfigDTO",
+        "required": [
+          "cooldownDays",
+          "enabled",
+          "pointsAmount"
+        ],
+        "properties": {
+          "cooldownDays": "integer",
+          "enabled": "boolean",
+          "googlePlaceUrl": "string",
+          "maxPointsPerClaim": "integer",
+          "minRating": "integer",
+          "pointsAmount": "integer",
+          "requirePriorVisit": "boolean"
+        }
+      }
     },
     "GET /api/customers/google-review/status": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "GoogleReviewCustomerStatusDTO",
+        "required": [],
+        "properties": {
+          "activeClaim": "ref:GoogleReviewClaimDTO",
+          "canClaim": "boolean",
+          "cooldownDays": "integer",
+          "cooldownDaysRemaining": "integer",
+          "enabled": "boolean",
+          "googlePlaceUrl": "string",
+          "maxPointsPerClaim": "integer",
+          "minRating": "integer",
+          "pointsAmount": "integer",
+          "reasonCannotClaim": "string",
+          "requirePriorVisit": "boolean"
+        }
+      }
     },
     "POST /api/customers/google-review/claim": {
       "request": {
@@ -455,7 +1387,37 @@
           "reviewerName": "string"
         }
       },
-      "response": null
+      "response": {
+        "ref": "GoogleReviewClaimDTO",
+        "required": [],
+        "properties": {
+          "createdAt": "string",
+          "customerEmail": "string",
+          "customerId": "string",
+          "customerName": "string",
+          "customerPhone": "string",
+          "id": "string",
+          "pointsAwarded": "integer",
+          "proofImageUrl": "string",
+          "rating": "integer",
+          "rejectionReason": "string",
+          "restaurantId": "string",
+          "reviewComment": "string",
+          "reviewedAt": "string",
+          "reviewedByUserId": "string",
+          "reviewedByUserName": "string",
+          "reviewerName": "string",
+          "status": "string",
+          "updatedAt": "string"
+        },
+        "enums": {
+          "status": [
+            "PENDING",
+            "APPROVED",
+            "REJECTED"
+          ]
+        }
+      }
     },
     "POST /api/customers/google-review/upload-proof": {
       "request": {
@@ -466,15 +1428,57 @@
           "file": "string"
         }
       },
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/deliveries/track/{trackingNumber}": {
       "request": null,
-      "response": null
+      "response": {
+        "ref": "PublicTrackingResponse",
+        "required": [],
+        "properties": {
+          "actualDeliveryTime": "string",
+          "currency": "string",
+          "deliveryAddress": "string",
+          "deliveryStatus": "string",
+          "driverLatitude": "number",
+          "driverLongitude": "number",
+          "driverName": "string",
+          "estimatedDeliveryTime": "string",
+          "orderNumber": "string",
+          "orderPlacedTime": "string",
+          "progressSteps": "array:TrackingProgressStep",
+          "restaurantAddress": "string",
+          "restaurantLatitude": "number",
+          "restaurantLongitude": "number",
+          "restaurantName": "string",
+          "restaurantPhone": "string",
+          "statusDescription": "string",
+          "statusDisplayName": "string",
+          "totalAmount": "number",
+          "trackingNumber": "string"
+        },
+        "enums": {
+          "deliveryStatus": [
+            "PENDING",
+            "ASSIGNED",
+            "PICKED_UP",
+            "IN_TRANSIT",
+            "DELIVERED",
+            "FAILED",
+            "CANCELLED"
+          ]
+        }
+      }
     },
     "POST /api/public/live-agent/{restaurantSlug}/session": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "POST /api/public/restaurants/{restaurantId}/orders/cart/stage": {
       "request": {
@@ -494,11 +1498,168 @@
           "subtotal": "number"
         }
       },
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
     },
     "GET /api/public/restaurants/{restaurantId}/orders/cart/restore": {
       "request": null,
-      "response": null
+      "response": {
+        "required": [],
+        "properties": {}
+      }
+    },
+    "GET /api/customers/loyalty/qrcode": {
+      "request": null,
+      "response": {
+        "type": "string",
+        "format": "byte"
+      }
+    },
+    "GET /api/menu/restaurant/{restaurantId}/live-stats": {
+      "request": null,
+      "response": {
+        "required": [],
+        "properties": {}
+      }
+    },
+    "GET /api/menu/restaurant/{restaurantId}/products/live-stats": {
+      "request": null,
+      "response": {
+        "required": [],
+        "properties": {}
+      }
+    },
+    "GET /api/menu/restaurant/{restaurantId}/products/{productId}/related": {
+      "request": null,
+      "response": {
+        "type": "array",
+        "items": {
+          "ref": "ProductResponse",
+          "required": [],
+          "properties": {
+            "allergens": "array:string",
+            "available": "boolean",
+            "categoryId": "string",
+            "categoryName": "string",
+            "createdAt": "string",
+            "description": "string",
+            "effectiveTaxRate": "number",
+            "glutenFree": "boolean",
+            "id": "string",
+            "images": "array:string",
+            "name": "string",
+            "price": "number",
+            "restaurantId": "string",
+            "sizes": "array:ProductSizeResponse",
+            "sku": "string",
+            "sortOrder": "integer",
+            "taxRate": "number",
+            "updatedAt": "string",
+            "vegan": "boolean",
+            "vegetarian": "boolean"
+          }
+        }
+      }
+    },
+    "GET /api/restaurant-hours/{restaurantId}/business-hours/public": {
+      "request": null,
+      "response": {
+        "type": "array",
+        "items": {
+          "ref": "BusinessHoursResponse",
+          "required": [],
+          "properties": {
+            "dayName": "string",
+            "dayOfWeek": "string",
+            "id": "string",
+            "is24Hours": "boolean",
+            "isOpen": "boolean",
+            "notes": "string",
+            "servicePeriods": "array:ServicePeriodResponse",
+            "totalHours": "number"
+          },
+          "enums": {
+            "dayOfWeek": [
+              "MONDAY",
+              "TUESDAY",
+              "WEDNESDAY",
+              "THURSDAY",
+              "FRIDAY",
+              "SATURDAY",
+              "SUNDAY"
+            ]
+          }
+        }
+      }
+    },
+    "GET /api/restaurant-hours/{restaurantId}/special-hours/public": {
+      "request": null,
+      "response": {
+        "type": "array",
+        "items": {
+          "ref": "SpecialHoursResponse",
+          "required": [],
+          "properties": {
+            "active": "boolean",
+            "date": "string",
+            "description": "string",
+            "formattedDate": "string",
+            "formattedRecurrence": "string",
+            "id": "string",
+            "notes": "string",
+            "open": "boolean",
+            "priority": "integer",
+            "recurrencePattern": "string",
+            "recurrenceType": "string",
+            "recurring": "boolean",
+            "servicePeriods": "array:SpecialServicePeriodResponse",
+            "title": "string",
+            "totalHours": "number"
+          },
+          "enums": {
+            "recurrenceType": [
+              "NONE",
+              "YEARLY",
+              "MONTHLY",
+              "WEEKLY",
+              "CUSTOM"
+            ]
+          }
+        }
+      }
+    },
+    "GET /api/restaurant-hours/{restaurantId}/status": {
+      "request": null,
+      "response": {
+        "ref": "RestaurantStatusResponse",
+        "required": [],
+        "properties": {
+          "currentService": "string",
+          "currentlyOpen": "boolean",
+          "message": "string",
+          "nextOpeningTime": "string",
+          "nextOpeningTimeFormatted": "string",
+          "todayTotalHours": "number",
+          "totalOpenDays": "integer",
+          "weeklyTotalHours": "number"
+        }
+      }
+    },
+    "GET /api/v1/reviews/external/public/{restaurantId}": {
+      "request": null,
+      "response": {
+        "ref": "ExternalReviewSummaryResponse",
+        "required": [],
+        "properties": {
+          "averageRating": "number",
+          "ratingDistribution": "object",
+          "reviews": "array:ExternalReviewDTO",
+          "sourceCounts": "object",
+          "totalReviews": "integer"
+        }
+      }
     }
   },
   "schemas": {
@@ -597,6 +1758,24 @@
         "tax": "number",
         "termsAccepted": "boolean",
         "total": "number"
+      },
+      "enums": {
+        "deliveryMethod": [
+          "delivery",
+          "takeout",
+          "dine-in"
+        ],
+        "locale": [
+          "fr",
+          "en",
+          "ar"
+        ],
+        "paymentMethod": [
+          "card",
+          "cash",
+          "paypal",
+          "mobile"
+        ]
       }
     },
     "VitrineOrderItemRequest": {
@@ -614,6 +1793,7 @@
         "productId": "string",
         "productName": "string",
         "quantity": "integer",
+        "sizeId": "string",
         "specialInstructions": "string",
         "supplements": "array:ItemSupplement",
         "totalPrice": "number",
@@ -653,6 +1833,7 @@
         "id": "string",
         "items": "array:OrderItemResponse",
         "locale": "string",
+        "notes": "string",
         "orderNumber": "string",
         "orderType": "string",
         "paymentMethod": "string",
@@ -763,6 +1944,15 @@
         "tableId": "string",
         "tableNumber": "string",
         "updatedAt": "string"
+      },
+      "enums": {
+        "status": [
+          "PENDING",
+          "CONFIRMED",
+          "CANCELLED",
+          "COMPLETED",
+          "NO_SHOW"
+        ]
       }
     },
     "PublicTableResponse": {
@@ -778,6 +1968,22 @@
         "status": "string",
         "tableNumber": "integer",
         "tableSessionToken": "string"
+      },
+      "enums": {
+        "shape": [
+          "SQUARE",
+          "ROUND",
+          "RECTANGLE",
+          "OVAL"
+        ],
+        "status": [
+          "AVAILABLE",
+          "OCCUPIED",
+          "RESERVED",
+          "CLEANING",
+          "BLOCKED",
+          "MERGED"
+        ]
       }
     },
     "PublicTrackingResponse": {
@@ -803,6 +2009,17 @@
         "statusDisplayName": "string",
         "totalAmount": "number",
         "trackingNumber": "string"
+      },
+      "enums": {
+        "deliveryStatus": [
+          "PENDING",
+          "ASSIGNED",
+          "PICKED_UP",
+          "IN_TRANSIT",
+          "DELIVERED",
+          "FAILED",
+          "CANCELLED"
+        ]
       }
     },
     "PublicVitrineResponse": {
@@ -874,6 +2091,19 @@
         "searchTerm": "string",
         "sortBy": "string",
         "sortDirection": "string"
+      },
+      "enums": {
+        "sortBy": [
+          "distance",
+          "rating",
+          "price",
+          "name",
+          "popularity"
+        ],
+        "sortDirection": [
+          "asc",
+          "desc"
+        ]
       }
     },
     "RestaurantSearchResponse": {
@@ -932,6 +2162,18 @@
         "success": "boolean",
         "title": "string",
         "updatedAt": "string"
+      },
+      "enums": {
+        "notificationType": [
+          "Order Status Update",
+          "Delivery Update",
+          "Promotional Message",
+          "System Notification",
+          "Reminder",
+          "Announcement",
+          "Invoice",
+          "Other"
+        ]
       }
     },
     "OrderRatingDTO": {
@@ -978,6 +2220,122 @@
         "updatedAt": "string",
         "validFrom": "string",
         "validUntil": "string"
+      },
+      "enums": {
+        "requiredTier": [
+          "BRONZE",
+          "SILVER",
+          "GOLD",
+          "PLATINUM"
+        ],
+        "rewardType": [
+          "DISCOUNT",
+          "PERCENTAGE",
+          "FREE_ITEM",
+          "CASHBACK",
+          "CUSTOM"
+        ]
+      }
+    },
+    "BusinessHoursResponse": {
+      "required": [],
+      "properties": {
+        "dayName": "string",
+        "dayOfWeek": "string",
+        "id": "string",
+        "is24Hours": "boolean",
+        "isOpen": "boolean",
+        "notes": "string",
+        "servicePeriods": "array:ServicePeriodResponse",
+        "totalHours": "number"
+      },
+      "enums": {
+        "dayOfWeek": [
+          "MONDAY",
+          "TUESDAY",
+          "WEDNESDAY",
+          "THURSDAY",
+          "FRIDAY",
+          "SATURDAY",
+          "SUNDAY"
+        ]
+      }
+    },
+    "SpecialHoursResponse": {
+      "required": [],
+      "properties": {
+        "active": "boolean",
+        "date": "string",
+        "description": "string",
+        "formattedDate": "string",
+        "formattedRecurrence": "string",
+        "id": "string",
+        "notes": "string",
+        "open": "boolean",
+        "priority": "integer",
+        "recurrencePattern": "string",
+        "recurrenceType": "string",
+        "recurring": "boolean",
+        "servicePeriods": "array:SpecialServicePeriodResponse",
+        "title": "string",
+        "totalHours": "number"
+      },
+      "enums": {
+        "recurrenceType": [
+          "NONE",
+          "YEARLY",
+          "MONTHLY",
+          "WEEKLY",
+          "CUSTOM"
+        ]
+      }
+    },
+    "RestaurantStatusResponse": {
+      "required": [],
+      "properties": {
+        "currentService": "string",
+        "currentlyOpen": "boolean",
+        "message": "string",
+        "nextOpeningTime": "string",
+        "nextOpeningTimeFormatted": "string",
+        "todayTotalHours": "number",
+        "totalOpenDays": "integer",
+        "weeklyTotalHours": "number"
+      }
+    },
+    "ExternalReviewSummaryResponse": {
+      "required": [],
+      "properties": {
+        "averageRating": "number",
+        "ratingDistribution": "object",
+        "reviews": "array:ExternalReviewDTO",
+        "sourceCounts": "object",
+        "totalReviews": "integer"
+      }
+    },
+    "ProductResponse": {
+      "required": [],
+      "properties": {
+        "allergens": "array:string",
+        "available": "boolean",
+        "categoryId": "string",
+        "categoryName": "string",
+        "createdAt": "string",
+        "description": "string",
+        "effectiveTaxRate": "number",
+        "glutenFree": "boolean",
+        "id": "string",
+        "images": "array:string",
+        "name": "string",
+        "price": "number",
+        "restaurantId": "string",
+        "sizes": "array:ProductSizeResponse",
+        "sku": "string",
+        "sortOrder": "integer",
+        "taxRate": "number",
+        "updatedAt": "string",
+        "vegan": "boolean",
+        "vegetarian": "boolean"
       }
     }
   },

@@ -334,7 +334,7 @@ test('OrdersModule: placeOrder routes to /api/public/restaurants/{id}/orders', a
   try {
     const client = new RestorinoClient({
       baseUrl: 'https://api.restorino.com',
-      restaurantId: 'rest-uuid-9',
+      restaurantId: '11111111-1111-4111-8111-111111111111',
       storageType: 'memory'
     });
 
@@ -353,7 +353,7 @@ test('OrdersModule: placeOrder routes to /api/public/restaurants/{id}/orders', a
 
     assert.equal(res.id, 'order-999');
     assert.equal(res.orderNumber, 'CMD-2026-001');
-    assert.equal(interceptedRequest.url, 'https://api.restorino.com/api/public/restaurants/rest-uuid-9/orders');
+    assert.equal(interceptedRequest.url, 'https://api.restorino.com/api/public/restaurants/11111111-1111-4111-8111-111111111111/orders');
     assert.equal(interceptedRequest.options.method, 'POST');
   } finally {
     globalThis.fetch = originalFetch;
@@ -416,14 +416,14 @@ test('OrdersModule: trackOrder authenticates with the customer cookie, not email
   try {
     const client = new RestorinoClient({
       baseUrl: 'https://api.restorino.com',
-      restaurantId: 'rest-uuid-5',
+      restaurantId: '22222222-2222-4222-8222-222222222222',
       storageType: 'memory'
     });
 
     const tracking = await client.orders.trackOrder('order-123');
 
     assert.equal(tracking.orderId, 'order-123');
-    assert.ok(interceptedRequest.url.includes('/api/public/restaurants/rest-uuid-5/orders/order-123/track'));
+    assert.ok(interceptedRequest.url.includes('/api/public/restaurants/22222222-2222-4222-8222-222222222222/orders/order-123/track'));
     // The backend identifies the customer from the `customer_token` cookie and
     // never reads these query params; sending them did nothing.
     assert.ok(!interceptedRequest.url.includes('customerEmail'));

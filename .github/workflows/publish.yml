@@ -33,14 +33,29 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Lint sources
+        run: pnpm run lint
+
+      - name: Check formatting
+        run: pnpm run format:check
+
       - name: Type-check sources
         run: pnpm run typecheck
 
       - name: Type-check reference example
         run: pnpm run typecheck:examples
 
-      - name: Unit, contract, security and docs tests
-        run: pnpm test
+      - name: Unit, contract, security, audit-regression and docs tests with coverage gate
+        run: pnpm run test:coverage
+
+      - name: Verify packed tarball in a consumer project
+        run: pnpm run pack:smoke
+
+      - name: No runtime dependency vulnerabilities
+        run: pnpm audit --prod
+
+      - name: Verify release tag, changelog and clean tree
+        run: pnpm run release:verify
 
       - name: Publish to NPM
         run: pnpm publish --access public --no-git-checks

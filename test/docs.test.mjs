@@ -120,3 +120,36 @@ test('Docs: the guide forbids every legacy field name that used to break the API
     assert.ok(guide.includes(trap), `guide must mention ${trap}`);
   }
 });
+
+test('Docs: docs-site SDK pages and public prompt are current and safe', () => {
+  const docsRoot = path.resolve(root, '..', 'docs-site');
+  const pages = [
+    path.join(docsRoot, 'src/content/docs/sdk.mdx'),
+    path.join(docsRoot, 'src/content/docs/fr/sdk.mdx')
+  ];
+
+  const forbidden = [
+    'getPublicVitrine(',
+    'getPublicMenu(',
+    'placeTableOrder(',
+    'getCustomerProfile(',
+    'api.customer.login(',
+    'orderType:',
+    'CARD_ONLINE',
+    "storageType: 'localStorage'",
+    'localStorage'
+  ];
+
+  for (const page of pages) {
+    assert.ok(fs.existsSync(page), `missing docs-site SDK page: ${page}`);
+    const content = fs.readFileSync(page, 'utf8');
+    for (const needle of forbidden) {
+      assert.equal(content.includes(needle), false, `${path.basename(path.dirname(page))} still documents ${needle}`);
+    }
+    assert.match(content, /createServerClient/, 'docs-site must document the per-request server client');
+    assert.match(content, /getRestaurant\(/, 'docs-site must document current vitrine methods');
+  }
+
+  const publicPrompt = fs.readFileSync(path.join(docsRoot, 'public/lovable-prompt.txt'), 'utf8');
+  assert.equal(publicPrompt, oneShot, 'docs-site public prompt must stay synced with LOVABLE_1SHOT_PROMPT.txt');
+});

@@ -41,6 +41,20 @@ export interface PublicVitrineResponse {
   urlSlug?: string;
   metaTitle?: string;
   metaDescription?: string;
+  paymentMethods?: string[];
+  specialOffers?: string[];
+  popularDishes?: string[];
+  primaryColor?: string;
+  secondaryColor?: string;
+  customCss?: string;
+  socialMediaLinks?: Record<string, string>;
+  nextAvailableSlot?: string;
+  currentOrderProcessingTime?: string;
+  notices?: string[];
+  hasTableReservations?: boolean;
+  hasLoyaltyProgram?: boolean;
+  featured?: boolean;
+  tags?: string[];
 }
 
 /**
@@ -57,6 +71,13 @@ export interface RestaurantSearchRequest {
   radiusKm?: number;
   priceRange?: number;
   minRating?: number;
+  deliveryOptions?: string[];
+  openNow?: boolean;
+  featuredOnly?: boolean;
+  /** Le backend valide `^(distance|rating|price|name|popularity)$`. */
+  sortBy?: 'distance' | 'rating' | 'price' | 'name' | 'popularity';
+  /** Le backend valide `^(asc|desc)$`. */
+  sortDirection?: 'asc' | 'desc';
 }
 
 /**
@@ -104,12 +125,21 @@ export interface ProductOption {
   name: string;
   price: number;
   isActive?: boolean;
+  /** Variante entité : Jackson sérialise `isActive` en `active`. */
+  active?: boolean;
   /** Produit auquel l'option est rattachée (suppléments du menu de commande). */
   productId?: string | null;
   /** Filtres boissons : `type`, `size`, `alcoholic`. */
   type?: string;
   size?: string;
+  /** Menu public vitrine : le backend sérialise ce champ `isAlcoholic`. */
+  isAlcoholic?: boolean;
+  /** Menu client (`/api/customers/menu/beverages`) : champ `alcoholic`. */
   alcoholic?: boolean;
+  description?: string;
+  imageUrl?: string;
+  displayOrder?: number;
+  sortOrder?: number;
 }
 
 /**
@@ -123,6 +153,7 @@ export interface ProductOption {
 export interface PublicProduct {
   id?: string;
   categoryId?: string;
+  restaurantId?: string;
   slug?: string;
   name: string;
   description?: string;
@@ -141,7 +172,29 @@ export interface PublicProduct {
   allergens?: string[] | string;
   supplements?: ProductOption[];
   garnishes?: ProductOption[];
-  sizes?: { name: string; price: number }[];
+  sizes?: Array<{
+    id?: string;
+    name: string;
+    price?: number;
+    description?: string;
+    isDefault?: boolean;
+    isAvailable?: boolean;
+    displayOrder?: number;
+  }>;
+  sku?: string;
+  categoryName?: string;
+  taxRate?: number;
+  effectiveTaxRate?: number;
+  sortOrder?: number;
+  vegetarian?: boolean;
+  vegan?: boolean;
+  glutenFree?: boolean;
+  /** Variante entité (`/api/customers/menu/**`) : Jackson sérialise `isAvailable` en `available`. */
+  available?: boolean;
+  /** Variante entité (`/api/customers/menu/**`) : Jackson sérialise `isActive` en `active`. */
+  active?: boolean;
+  deletedAt?: string;
+  createdAt?: string;
   updatedAt?: string;
 }
 
@@ -152,6 +205,9 @@ export interface PublicProduct {
 export interface PublicCategory {
   id?: string;
   categoryId?: string;
+  restaurantId?: string;
+  /** Alias de tri renvoyé par les DTO `CategoryResponse`. */
+  sortOrder?: number;
   slug?: string;
   name: string;
   description?: string;
@@ -159,7 +215,13 @@ export interface PublicCategory {
   imageUrl?: string;
   url?: string;
   isActive?: boolean;
+  /** Variante entité : Jackson sérialise `isActive` en `active`. */
+  active?: boolean;
   available?: boolean;
+  images?: string[];
+  preparationStation?: string;
+  deletedAt?: string;
+  createdAt?: string;
   updatedAt?: string;
   products?: PublicProduct[];
 }
@@ -384,8 +446,22 @@ export interface VitrineConfigResponse {
   settingsMinOrderAmount?: number | null;
   settingsTaxRate?: number | null;
   settingsShowFaq?: boolean;
+  /**
+   * True when Google Sign-In is available for this storefront: the platform has a
+   * Google OAuth client configured AND the storefront allows login.
+   */
+  settingsGoogleLoginEnabled?: boolean;
+  /**
+   * Public Google OAuth client id (`settingsGoogleLoginEnabled` implies non-null).
+   * Safe to ship to browsers — Google verifies the ID token audience server-side.
+   * Initialize Google Identity Services with it and pass the returned credential to
+   * `auth.loginWithGoogle({ googleToken })`.
+   */
+  settingsGoogleClientId?: string | null;
 
   voiceAgentEnabled?: boolean;
+  /** Voix réservée aux clients connectés (`VitrineConfigResponse.voiceAgentCustomerOnly`). */
+  voiceAgentCustomerOnly?: boolean | null;
 
   /** `template-1` … `template-6`. */
   templateId?: string;
@@ -400,5 +476,116 @@ export interface VitrineConfigResponse {
   updatedAt?: string;
 }
 
+/** JSON-LD Schema.org bundle (`GET /api/vitrine/{tenant}/schema.json`). */
+export interface JsonLdSchema {
+  '@context'?: string;
+  '@graph'?: Array<Record<string, unknown>>;
+  [key: string]: unknown;
+}
 
+/** Compteur de commandes actives (`/api/menu/restaurant/{id}/live-stats`). */
+export interface RestaurantLiveStatsResponse {
+  count: number;
+  last_updated?: string;
+  error?: string;
+}
 
+/** Période de service d'une journée (`BusinessHoursResponse.servicePeriods`). */
+export interface ServicePeriodResponse {
+  id?: string;
+  serviceName?: string;
+  serviceType?: string;
+  startTime?: string;
+  endTime?: string;
+  isActive?: boolean;
+  sortOrder?: number;
+  notes?: string;
+  formattedTimeRange?: string;
+  durationInHours?: number;
+}
+
+/** Horaires d'ouverture publics d'un jour (`BusinessHoursResponse`). */
+export interface BusinessHoursResponse {
+  id?: string;
+  dayOfWeek?: string;
+  dayName?: string;
+  isOpen?: boolean;
+  is24Hours?: boolean;
+  notes?: string;
+  totalHours?: number;
+  servicePeriods?: ServicePeriodResponse[];
+}
+
+/** Période de service d'une exception (`SpecialHoursResponse.servicePeriods`). */
+export interface SpecialServicePeriodResponse {
+  id?: string;
+  startTime?: string;
+  endTime?: string;
+  formattedStartTime?: string;
+  formattedEndTime?: string;
+  formattedDuration?: string;
+  crossesMidnight?: boolean;
+  durationHours?: number;
+  notes?: string;
+}
+
+/** Horaires exceptionnels publics (`SpecialHoursResponse`). */
+export interface SpecialHoursResponse {
+  id?: string;
+  title?: string;
+  description?: string;
+  date?: string;
+  formattedDate?: string;
+  open?: boolean;
+  /** Alias explicite éventuel de `open`. */
+  isOpen?: boolean;
+  recurring?: boolean;
+  isRecurring?: boolean;
+  recurrenceType?: string;
+  recurrencePattern?: string;
+  formattedRecurrence?: string;
+  active?: boolean;
+  isActive?: boolean;
+  priority?: number;
+  notes?: string;
+  totalHours?: number;
+  servicePeriods?: SpecialServicePeriodResponse[];
+}
+
+/** Statut d'ouverture calculé par le module horaires (`RestaurantStatusResponse`). */
+export interface RestaurantHoursStatusResponse {
+  currentlyOpen?: boolean;
+  isCurrentlyOpen?: boolean;
+  currentService?: string;
+  nextOpeningTime?: string;
+  nextOpeningTimeFormatted?: string;
+  todayTotalHours?: number;
+  weeklyTotalHours?: number;
+  totalOpenDays?: number;
+  message?: string;
+}
+
+/** Avis externe agrégé (`ExternalReviewDTO`). */
+export interface ExternalReview {
+  id?: string;
+  source?: string;
+  externalReviewId?: string;
+  authorName?: string;
+  authorAvatarUrl?: string;
+  rating?: number;
+  comment?: string;
+  reviewUrl?: string;
+  reviewDate?: string;
+  ownerResponse?: string;
+  ownerResponseDate?: string;
+  featured?: boolean;
+}
+
+/** Synthèse d'avis externes (`ExternalReviewSummaryResponse`). */
+export interface ExternalReviewSummaryResponse {
+  averageRating?: number | null;
+  totalReviews?: number;
+  sourceCounts?: Record<string, number>;
+  ratingDistribution?: Record<string, number>;
+  reviews?: ExternalReview[];
+}

@@ -140,10 +140,13 @@ export class CustomerModule {
    * Marque une notification comme lue.
    */
   public async markNotificationRead(notificationId: string): Promise<void> {
-    return this.http.request<void>(`/api/notifications/customers/my-inbox/${encodeURIComponent(notificationId)}/read`, {
-      method: 'PUT',
-      requiresAuth: true
-    });
+    return this.http.request<void>(
+      `/api/notifications/customers/my-inbox/${encodeURIComponent(notificationId)}/read`,
+      {
+        method: 'PUT',
+        requiresAuth: true
+      }
+    );
   }
 
   /**
@@ -215,9 +218,11 @@ export class CustomerModule {
   /**
    * Carte des boissons du restaurant.
    */
-  public async getMenuBeverages(
-    filters?: { type?: string; size?: string; alcoholic?: boolean }
-  ): Promise<ProductOption[]> {
+  public async getMenuBeverages(filters?: {
+    type?: string;
+    size?: string;
+    alcoholic?: boolean;
+  }): Promise<ProductOption[]> {
     return this.http.request<ProductOption[]>('/api/customers/menu/beverages', {
       method: 'GET',
       params: filters,

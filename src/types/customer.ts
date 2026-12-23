@@ -45,22 +45,23 @@ export interface CustomerOrder {
 /**
  * Requête de mise à jour du profil client.
  *
- * Le backend ne lit que `firstName`, `lastName` et `phone` : `avatar` y était
- * silencieusement ignoré (succès affiché, donnée non persistée).
+ * `PUT /api/customers/me` persiste `firstName`, `lastName`, `phone` et `avatar`
+ * (aligné sur `PUT /api/auth/customers/me`).
  */
 export interface UpdateCustomerProfileRequest {
   firstName?: string;
   lastName?: string;
   phone?: string;
+  avatar?: string;
 }
 
 /**
  * Requête pour noter une commande client.
  */
 export interface OrderRatingRequest {
-  foodQualityRating: number;   // 1 à 5
+  foodQualityRating: number; // 1 à 5
   deliverySpeedRating: number; // 1 à 5
-  serviceRating: number;       // 1 à 5
+  serviceRating: number; // 1 à 5
   reviewText?: string;
 }
 
@@ -105,12 +106,15 @@ export interface ReferralTrackingItem {
   status: ReferralStatus;
   referrerCustomerId?: string;
   referredCustomerId?: string;
+  /** 1 = parrainage direct, 2 = parrainage indirect. */
+  referralLevel?: number;
   /** Points crédités au parrain. */
   referrerRewardPoints?: number;
   /** Points crédités au filleul. */
   referredRewardPoints?: number;
   createdAt?: string;
   completedAt?: string;
+  expiresAt?: string;
 }
 
 /**
@@ -134,10 +138,18 @@ export interface CustomerNotification {
   notificationType: string;
   /** Sérialisé `isRead` (et non `read`). */
   isRead: boolean;
+  success?: boolean;
+  customerEmail?: string;
+  restaurantId?: string;
+  provider?: string;
+  errorCode?: string;
+  retryCount?: number;
+  campaignName?: string;
   actionButtonText?: string;
   actionButtonUrl?: string;
   sentAt?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 /**
@@ -172,5 +184,8 @@ export interface PromoValidationResponse {
   valid: boolean;
   discount: number;
   message?: string;
+  /** Code technique backend (`INVALID_CODE`, `EXPIRED`, `MINIMUM_NOT_MET`, …). */
+  errorCode?: string;
+  /** Absent quand le code est invalide. */
   promoId?: string;
 }

@@ -8,9 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const srcDir = path.resolve(__dirname, '../src');
 const outDir = path.resolve(__dirname, '../dist-bundle');
 const outFile = path.join(outDir, 'restorino-sdk.ts');
-const packageJson = JSON.parse(
-  fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8')
-);
+const packageJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8'));
 
 if (!fs.existsSync(outDir)) {
   fs.mkdirSync(outDir, { recursive: true });
@@ -43,16 +41,18 @@ const moduleFiles = [
 ];
 
 function cleanContent(content) {
-  return content
-    // Remove local imports (single-line or multi-line)
-    .replace(/^import\s+[\s\S]*?from\s+['"]\.\.?\/.*?['"];?\s*$/gm, '')
-    // Remove side-effect imports `import './polyfill'`
-    .replace(/^import\s+['"]\.\.?\/.*?['"];?\s*$/gm, '')
-    // Remove `export { X } from './...'`
-    .replace(/^export\s*\{[\s\S]*?\}\s*from\s*['"]\.\.?\/.*?['"];?\s*$/gm, '')
-    // Remove export * from './...'
-    .replace(/^export\s+\*\s+from\s+['"]\.\.?\/.*?['"];?\s*$/gm, '')
-    .trim();
+  return (
+    content
+      // Remove local imports (single-line or multi-line)
+      .replace(/^import\s+[\s\S]*?from\s+['"]\.\.?\/.*?['"];?\s*$/gm, '')
+      // Remove side-effect imports `import './polyfill'`
+      .replace(/^import\s+['"]\.\.?\/.*?['"];?\s*$/gm, '')
+      // Remove `export { X } from './...'`
+      .replace(/^export\s*\{[\s\S]*?\}\s*from\s*['"]\.\.?\/.*?['"];?\s*$/gm, '')
+      // Remove export * from './...'
+      .replace(/^export\s+\*\s+from\s+['"]\.\.?\/.*?['"];?\s*$/gm, '')
+      .trim()
+  );
 }
 
 let bundled = `/**
@@ -94,4 +94,6 @@ export default RestorinoClient;
 `;
 
 fs.writeFileSync(outFile, bundled, 'utf8');
-console.log(`✅ Single-file standalone SDK bundle successfully generated at:\n${outFile} (${(bundled.length / 1024).toFixed(1)} KB)`);
+console.log(
+  `✅ Single-file standalone SDK bundle successfully generated at:\n${outFile} (${(bundled.length / 1024).toFixed(1)} KB)`
+);

@@ -14,21 +14,30 @@
  */
 
 /** Prefixes owned by the storefront / customer space. */
-const ALLOWED_PREFIXES: readonly string[] = [
-  '/api/public/',
-  '/api/auth/customers/',
-  '/api/customers/',
-  '/api/notifications/customers/'
-];
+const ALLOWED_PREFIXES: readonly string[] = ['/api/public/', '/api/auth/customers/', '/api/customers/'];
 
 /** Exact paths that do not fit a prefix above. */
 const ALLOWED_EXACT: ReadonlySet<string> = new Set([
   '/api/auth/refresh',
-  '/api/vitrine/resolve-domain'
+  '/api/vitrine/resolve-domain',
+  '/api/notifications/customers/my-inbox',
+  '/api/notifications/customers/my-inbox/unread-count',
+  '/api/notifications/customers/my-inbox/read-all'
 ]);
 
 /** Public vitrine reads: `/api/vitrine/{tenant}/public` and `/schema.json`. */
 const ALLOWED_VITRINE_READ = /^\/api\/vitrine\/[^/]+\/(public|schema\.json)$/;
+
+/** Customer-owned notification mutation (mark one as read). */
+const ALLOWED_NOTIFICATION_READ = /^\/api\/notifications\/customers\/my-inbox\/[^/]+\/read$/;
+
+/** Narrow public storefront reads added for live stats, upsell, hours and external reviews. */
+const ALLOWED_PUBLIC_EXTENSIONS: readonly RegExp[] = [
+  /^\/api\/menu\/restaurant\/[^/]+\/(live-stats|products\/live-stats)$/,
+  /^\/api\/menu\/restaurant\/[^/]+\/products\/[^/]+\/related$/,
+  /^\/api\/restaurant-hours\/[^/]+\/(business-hours\/public|special-hours\/public|status)$/,
+  /^\/api\/v1\/reviews\/external\/public\/[^/]+$/
+];
 
 /** Profondeur maximale de décodage avant refus (fail closed). */
 const MAX_DECODE_DEPTH = 8;
@@ -99,8 +108,8 @@ export function isStorefrontEndpoint(endpoint: string): boolean {
 
   if (ALLOWED_EXACT.has(path)) return true;
   if (ALLOWED_VITRINE_READ.test(path)) return true;
+  if (ALLOWED_NOTIFICATION_READ.test(path)) return true;
+  if (ALLOWED_PUBLIC_EXTENSIONS.some((pattern) => pattern.test(path))) return true;
 
-  return ALLOWED_PREFIXES.some(
-    (prefix) => path === prefix.slice(0, -1) || path.startsWith(prefix)
-  );
+  return ALLOWED_PREFIXES.some((prefix) => path === prefix.slice(0, -1) || path.startsWith(prefix));
 }

@@ -13,16 +13,19 @@ import {
   RestaurantStatusResponse,
   SeoMetaTagsResponse,
   VitrineConfigResponse,
-  DomainResolutionResponse
+  DomainResolutionResponse,
+  JsonLdSchema,
+  RestaurantLiveStatsResponse,
+  BusinessHoursResponse,
+  SpecialHoursResponse,
+  RestaurantHoursStatusResponse,
+  ExternalReviewSummaryResponse
 } from '../types/vitrine';
 import { TestimonialResponse } from '../types/customer';
 import { Page } from '../types/common';
 
 export class VitrineModule {
   constructor(private http: HttpClient) {}
-
-  private static readonly UUID_PATTERN =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
   private resolveIdentifier(override?: string): string {
     const target = override || this.http.getConfig().restaurantId;
@@ -53,28 +56,13 @@ export class VitrineModule {
   }
 
   /**
-   * `/reviews` and `/testimonials/{id}` parse the identifier as a UUID and fail
-   * (HTTP 500/400) on a slug that every sibling method accepts. Resolve a slug
-   * through the public restaurant payload so the whole module takes the same
-   * identifier.
+   * Plusieurs routes backend (reviews, testimonials, external reviews, live
+   * stats, related products, opening hours) parsent le restaurantId en UUID et
+   * refusent un slug. Le résolveur partagé du transport résout le slug via la
+   * fiche vitrine publique, une seule fois par client.
    */
-  private async resolveRestaurantUuid(identifier?: string): Promise<string> {
-    const target = this.resolveIdentifier(identifier);
-    if (VitrineModule.UUID_PATTERN.test(target)) return target;
-
-    const config = await this.http.request<PublicVitrineResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}`,
-      { method: 'GET' }
-    );
-    const restaurantId = config?.restaurantId;
-    if (!restaurantId || !VitrineModule.UUID_PATTERN.test(restaurantId)) {
-      throw new RestorinoApiError(
-        404,
-        'Restaurant introuvable : impossible de résoudre cet identifiant en UUID.',
-        'RESTAURANT_NOT_FOUND'
-      );
-    }
-    return restaurantId;
+  private resolveRestaurantUuid(identifier?: string): Promise<string> {
+    return this.http.resolveRestaurantUuid(identifier);
   }
 
   /**
@@ -98,16 +86,28 @@ export class VitrineModule {
 
   /**
    * Liste des restaurants les plus populaires de la plateforme.
+   *
+   * `city`/`radiusKm`/`latitude`/`longitude` sont transmis au backend mais il
+   * ne les applique pas encore aujourd'hui (seul `limit`, plafonné à 20, est
+   * honoré ; le résultat est mis en cache 15 min).
    */
   public async getPopular(
-    options: { city?: string; limit?: number; radiusKm?: number } = {}
+    options: {
+      city?: string;
+      limit?: number;
+      radiusKm?: number;
+      latitude?: number;
+      longitude?: number;
+    } = {}
   ): Promise<RestaurantSearchResponse[]> {
     return this.http.request<RestaurantSearchResponse[]>('/api/public/restaurants/popular', {
       method: 'GET',
       params: {
         city: options.city,
         limit: options.limit,
-        radius: options.radiusKm
+        radiusKm: options.radiusKm,
+        latitude: options.latitude,
+        longitude: options.longitude
       }
     });
   }
@@ -124,10 +124,17 @@ export class VitrineModule {
   /**
    * Fiche vitrine complète d'un restaurant (par son UUID ou son sous-domaine).
    */
-  public async getRestaurant(identifier?: string): Promise<PublicVitrineResponse> {
+  public async getRestaurant(
+    identifier?: string,
+    options: { customerLat?: number; customerLng?: number } = {}
+  ): Promise<PublicVitrineResponse> {
     const target = this.resolveIdentifier(identifier);
+    const params: Record<string, number> = {};
+    if (typeof options.customerLat === 'number') params.customerLat = options.customerLat;
+    if (typeof options.customerLng === 'number') params.customerLng = options.customerLng;
     return this.http.request<PublicVitrineResponse>(`/api/public/restaurants/${encodeURIComponent(target)}`, {
-      method: 'GET'
+      method: 'GET',
+      params: Object.keys(params).length > 0 ? params : undefined
     });
   }
 
@@ -135,12 +142,19 @@ export class VitrineModule {
    * Vérifie si des coordonnées GPS se situent dans la zone de livraison du restaurant.
    * Le backend attend `latitude` / `longitude` (les noms `lat`/`lng` produisaient un 400).
    */
-  public async checkDeliveryZone(latitude: number, longitude: number, restaurantId?: string): Promise<DeliveryZoneCheckResponse> {
+  public async checkDeliveryZone(
+    latitude: number,
+    longitude: number,
+    restaurantId?: string
+  ): Promise<DeliveryZoneCheckResponse> {
     const target = this.resolveIdentifier(restaurantId);
-    return this.http.request<DeliveryZoneCheckResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/delivery-check`, {
-      method: 'GET',
-      params: { latitude, longitude }
-    });
+    return this.http.request<DeliveryZoneCheckResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/delivery-check`,
+      {
+        method: 'GET',
+        params: { latitude, longitude }
+      }
+    );
   }
 
   /**
@@ -148,9 +162,12 @@ export class VitrineModule {
    */
   public async getStatus(restaurantId?: string): Promise<RestaurantStatusResponse> {
     const target = this.resolveIdentifier(restaurantId);
-    return this.http.request<RestaurantStatusResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/status`, {
-      method: 'GET'
-    });
+    return this.http.request<RestaurantStatusResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/status`,
+      {
+        method: 'GET'
+      }
+    );
   }
 
   /**
@@ -160,10 +177,13 @@ export class VitrineModule {
    */
   public async getReviews(restaurantId?: string, page = 0, size = 10): Promise<RestaurantReviewsResponse> {
     const target = await this.resolveRestaurantUuid(restaurantId);
-    return this.http.request<RestaurantReviewsResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/reviews`, {
-      method: 'GET',
-      params: { page, size }
-    });
+    return this.http.request<RestaurantReviewsResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/reviews`,
+      {
+        method: 'GET',
+        params: { page, size }
+      }
+    );
   }
 
   /**
@@ -172,10 +192,13 @@ export class VitrineModule {
    */
   public async getMenu(restaurantId?: string, locale?: 'fr' | 'en' | 'ar'): Promise<PublicMenuResponse> {
     const target = this.resolveIdentifier(restaurantId);
-    return this.http.request<PublicMenuResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/menu`, {
-      method: 'GET',
-      params: locale ? { locale } : undefined
-    });
+    return this.http.request<PublicMenuResponse>(
+      `/api/public/restaurants/${encodeURIComponent(target)}/menu`,
+      {
+        method: 'GET',
+        params: locale ? { locale } : undefined
+      }
+    );
   }
 
   /**
@@ -183,19 +206,29 @@ export class VitrineModule {
    */
   public async getCategoryBySlug(categorySlug: string, tenantOrSlug?: string): Promise<PublicCategory> {
     const tenant = this.resolveTenantTarget(tenantOrSlug);
-    return this.http.request<PublicCategory>(`/api/public/menu/${encodeURIComponent(tenant)}/${encodeURIComponent(categorySlug)}`, {
-      method: 'GET'
-    });
+    return this.http.request<PublicCategory>(
+      `/api/public/menu/${encodeURIComponent(tenant)}/${encodeURIComponent(categorySlug)}`,
+      {
+        method: 'GET'
+      }
+    );
   }
 
   /**
    * Récupère la fiche détaillée d'un plat par slug SEO (ex: 'double-cheese-burger').
    */
-  public async getProductBySlug(categorySlug: string, productSlug: string, tenantOrSlug?: string): Promise<PublicProduct> {
+  public async getProductBySlug(
+    categorySlug: string,
+    productSlug: string,
+    tenantOrSlug?: string
+  ): Promise<PublicProduct> {
     const tenant = this.resolveTenantTarget(tenantOrSlug);
-    return this.http.request<PublicProduct>(`/api/public/menu/${encodeURIComponent(tenant)}/${encodeURIComponent(categorySlug)}/${encodeURIComponent(productSlug)}`, {
-      method: 'GET'
-    });
+    return this.http.request<PublicProduct>(
+      `/api/public/menu/${encodeURIComponent(tenant)}/${encodeURIComponent(categorySlug)}/${encodeURIComponent(productSlug)}`,
+      {
+        method: 'GET'
+      }
+    );
   }
 
   /**
@@ -213,9 +246,12 @@ export class VitrineModule {
    */
   public async getCategorySeoMeta(categorySlug: string, tenantOrSlug?: string): Promise<SeoMetaTagsResponse> {
     const tenant = this.resolveTenantTarget(tenantOrSlug);
-    return this.http.request<SeoMetaTagsResponse>(`/api/public/seo/${encodeURIComponent(tenant)}/meta/category/${encodeURIComponent(categorySlug)}`, {
-      method: 'GET'
-    });
+    return this.http.request<SeoMetaTagsResponse>(
+      `/api/public/seo/${encodeURIComponent(tenant)}/meta/category/${encodeURIComponent(categorySlug)}`,
+      {
+        method: 'GET'
+      }
+    );
   }
 
   /**
@@ -223,31 +259,48 @@ export class VitrineModule {
    */
   public async getProductSeoMeta(productSlug: string, tenantOrSlug?: string): Promise<SeoMetaTagsResponse> {
     const tenant = this.resolveTenantTarget(tenantOrSlug);
-    return this.http.request<SeoMetaTagsResponse>(`/api/public/seo/${encodeURIComponent(tenant)}/meta/product/${encodeURIComponent(productSlug)}`, {
-      method: 'GET'
-    });
+    return this.http.request<SeoMetaTagsResponse>(
+      `/api/public/seo/${encodeURIComponent(tenant)}/meta/product/${encodeURIComponent(productSlug)}`,
+      {
+        method: 'GET'
+      }
+    );
   }
 
   /**
    * Récupère les témoignages validés par sous-domaine vitrine.
    */
-  public async getTestimonialsBySubdomain(subdomain: string, page = 0, size = 10): Promise<Page<TestimonialResponse>> {
-    return this.http.request<Page<TestimonialResponse>>(`/api/public/testimonials/subdomain/${encodeURIComponent(subdomain)}`, {
-      method: 'GET',
-      params: { page, size }
-    });
+  public async getTestimonialsBySubdomain(
+    subdomain: string,
+    page = 0,
+    size = 10
+  ): Promise<Page<TestimonialResponse>> {
+    return this.http.request<Page<TestimonialResponse>>(
+      `/api/public/testimonials/subdomain/${encodeURIComponent(subdomain)}`,
+      {
+        method: 'GET',
+        params: { page, size }
+      }
+    );
   }
 
   /**
    * Récupère les témoignages validés par identifiant UUID du restaurant.
    * Le backend renvoie une `Page` Spring, pas un tableau.
    */
-  public async getTestimonials(restaurantId?: string, page = 0, size = 10): Promise<Page<TestimonialResponse>> {
+  public async getTestimonials(
+    restaurantId?: string,
+    page = 0,
+    size = 10
+  ): Promise<Page<TestimonialResponse>> {
     const target = await this.resolveRestaurantUuid(restaurantId);
-    return this.http.request<Page<TestimonialResponse>>(`/api/public/testimonials/${encodeURIComponent(target)}`, {
-      method: 'GET',
-      params: { page, size }
-    });
+    return this.http.request<Page<TestimonialResponse>>(
+      `/api/public/testimonials/${encodeURIComponent(target)}`,
+      {
+        method: 'GET',
+        params: { page, size }
+      }
+    );
   }
 
   /**
@@ -284,12 +337,106 @@ export class VitrineModule {
   /**
    * Récupère le bundle JSON-LD Schema.org (@graph) officiel du site vitrine pour Google Rich Results.
    */
-  public async getSchemaOrg(tenantIdOrSubdomain?: string): Promise<Record<string, any>> {
+  public async getSchemaOrg(tenantIdOrSubdomain?: string): Promise<JsonLdSchema> {
     const target = this.resolveTenantTarget(tenantIdOrSubdomain);
-    return this.http.request<Record<string, any>>(`/api/vitrine/${encodeURIComponent(target)}/schema.json`, {
+    return this.http.request<JsonLdSchema>(`/api/vitrine/${encodeURIComponent(target)}/schema.json`, {
       method: 'GET'
     });
   }
+
+  /**
+   * Compteur public de commandes actives (badge de preuve sociale).
+   */
+  public async getLiveStats(restaurantId?: string): Promise<RestaurantLiveStatsResponse> {
+    const target = await this.resolveRestaurantUuid(restaurantId);
+    return this.http.request<RestaurantLiveStatsResponse>(
+      `/api/menu/restaurant/${encodeURIComponent(target)}/live-stats`,
+      { method: 'GET' }
+    );
+  }
+
+  /**
+   * Variante « produits » du compteur public de commandes actives.
+   */
+  public async getProductLiveStats(restaurantId?: string): Promise<RestaurantLiveStatsResponse> {
+    const target = await this.resolveRestaurantUuid(restaurantId);
+    return this.http.request<RestaurantLiveStatsResponse>(
+      `/api/menu/restaurant/${encodeURIComponent(target)}/products/live-stats`,
+      { method: 'GET' }
+    );
+  }
+
+  /**
+   * Produits associés (upsell) d'un plat dans la même catégorie.
+   */
+  public async getRelatedProducts(
+    productId: string,
+    limit = 2,
+    restaurantId?: string
+  ): Promise<PublicProduct[]> {
+    const target = await this.resolveRestaurantUuid(restaurantId);
+    return this.http.request<PublicProduct[]>(
+      `/api/menu/restaurant/${encodeURIComponent(target)}/products/${encodeURIComponent(productId)}/related`,
+      { method: 'GET', params: { limit } }
+    );
+  }
+
+  /**
+   * Horaires d'ouverture publics (tous les jours ou un jour donné).
+   */
+  public async getPublicBusinessHours(
+    restaurantId?: string,
+    dayOfWeek?: string
+  ): Promise<BusinessHoursResponse[]> {
+    const target = await this.resolveRestaurantUuid(restaurantId);
+    return this.http.request<BusinessHoursResponse[]>(
+      `/api/restaurant-hours/${encodeURIComponent(target)}/business-hours/public`,
+      { method: 'GET', params: dayOfWeek ? { dayOfWeek } : undefined }
+    );
+  }
+
+  /**
+   * Horaires exceptionnels publics (tous ou pour une date ISO `YYYY-MM-DD`).
+   */
+  public async getPublicSpecialHours(restaurantId?: string, date?: string): Promise<SpecialHoursResponse[]> {
+    const target = await this.resolveRestaurantUuid(restaurantId);
+    return this.http.request<SpecialHoursResponse[]>(
+      `/api/restaurant-hours/${encodeURIComponent(target)}/special-hours/public`,
+      { method: 'GET', params: date ? { date } : undefined }
+    );
+  }
+
+  /**
+   * Statut d'ouverture calculé par le module horaires (avec date ISO optionnelle).
+   */
+  public async getPublicHoursStatus(
+    restaurantId?: string,
+    date?: string
+  ): Promise<RestaurantHoursStatusResponse> {
+    const target = await this.resolveRestaurantUuid(restaurantId);
+    return this.http.request<RestaurantHoursStatusResponse>(
+      `/api/restaurant-hours/${encodeURIComponent(target)}/status`,
+      { method: 'GET', params: date ? { date } : undefined }
+    );
+  }
+
+  /**
+   * Avis externes agrégés (Google, TripAdvisor) pour la vitrine.
+   * `source` est un enum backend sensible à la casse : la valeur est normalisée
+   * en majuscules (`GOOGLE` | `TRIPADVISOR`).
+   */
+  public async getExternalReviews(
+    restaurantId?: string,
+    source?: 'GOOGLE' | 'TRIPADVISOR'
+  ): Promise<ExternalReviewSummaryResponse> {
+    const target = await this.resolveRestaurantUuid(restaurantId);
+    const normalizedSource = source ? String(source).trim().toUpperCase() : undefined;
+    return this.http.request<ExternalReviewSummaryResponse>(
+      `/api/v1/reviews/external/public/${encodeURIComponent(target)}`,
+      {
+        method: 'GET',
+        params: normalizedSource ? { source: normalizedSource } : undefined
+      }
+    );
+  }
 }
-
-

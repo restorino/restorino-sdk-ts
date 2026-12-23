@@ -19,7 +19,9 @@ export interface PublicTableResponse {
   shape?: string;
   floorId?: string;
   isActive: boolean;
-  /** Jeton à transmettre lors d'une commande dine-in. */
-  tableSessionToken?: string;
+  /**
+   * Toujours `null` sur l'endpoint public (le serveur ne le crée pas pour ce
+   * flux). Une commande dine-in n'en a pas besoin.
+   */
+  tableSessionToken?: string | null;
 }
-

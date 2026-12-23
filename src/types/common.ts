@@ -41,15 +41,30 @@ export interface RestorinoClientConfig {
 
   /**
    * Clé de stockage personnalisée pour le token JWT.
-   * Défaut: 'restorino_customer_token'.
+   * Défaut: `restorino_customer_token` (suffixé par le tenant/restaurant
+   * configuré quand un scope est disponible).
    */
   tokenStorageKey?: string;
 
   /**
    * Clé de stockage personnalisée pour le refresh token.
-   * Défaut: 'restorino_customer_refresh_token'.
+   * Défaut: `restorino_customer_refresh_token` (suffixé par le scope).
    */
   refreshTokenStorageKey?: string;
+
+  /**
+   * En-tête `Cookie` brut à utiliser dans un runtime sans `document`
+   * (Node.js / route handler / Server Action). À fournir par requête via un
+   * client créé pour cette requête — ne jamais partager un client entre
+   * requêtes.
+   */
+  cookieHeader?: string;
+
+  /**
+   * Jeton CSRF (`X-XSRF-TOKEN`) à utiliser dans un runtime sans `document`.
+   * À fournir par requête (même client que `cookieHeader`).
+   */
+  csrfToken?: string;
 
   /**
    * Tentative automatique de rafraîchissement du token lors d'une erreur 401 si un refresh token existe.
@@ -105,10 +120,11 @@ export interface RestorinoClientConfig {
    * Identifiant d'appareil opaque et stable (`X-Device-Fingerprint`).
    *
    * S'il est omis, le SDK en génère un avec un CSPRNG et le persiste dans
-   * `localStorage` **indépendamment de `storageType`** : le backend révoque
-   * toute la famille de refresh tokens si l'empreinte change, donc sa stabilité
-   * primer sur l'effacement. Sans CSPRNG, aucun en-tête n'est envoyé et le
-   * backend retombe sur IP + User-Agent.
+   * `localStorage` **indépendamment de `storageType`** : les contrôles de
+   * liaison d'appareil côté backend restent autoritaires et peuvent rejeter
+   * une empreinte qui change, donc sa stabilité primer sur l'effacement. Sans
+   * CSPRNG, aucun en-tête n'est envoyé et le backend retombe sur un signal
+   * dérivé de la requête.
    */
   deviceFingerprint?: string;
 

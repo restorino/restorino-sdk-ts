@@ -25,18 +25,12 @@ export class OrdersModule {
   constructor(private http: HttpClient) {}
 
   /**
-   * Un `restaurantId` vide produit une URL `//orders` et un 404 opaque.
+   * Les routes `/api/public/restaurants/{id}/orders/**` parsent le restaurantId
+   * en UUID et refusent un slug. Délègue au résolveur partagé du transport
+   * (slug → UUID mis en cache, une seule requête par client).
    */
-  private resolveRestaurantId(override?: string): string {
-    const target = override || this.http.getConfig().restaurantId;
-    if (!target) {
-      throw new RestorinoApiError(
-        400,
-        'restaurantId est requis : fournissez-le à la configuration du client ou à l’appel.',
-        'MISSING_RESTAURANT_ID'
-      );
-    }
-    return target;
+  private resolveRestaurantUuid(override?: string): Promise<string> {
+    return this.http.resolveRestaurantUuid(override);
   }
 
   private generateIdempotencyKey(): string {
@@ -47,19 +41,16 @@ export class OrdersModule {
    * Passage d'une commande publique depuis la vitrine.
    */
   public async placeOrder(order: VitrineOrderRequest, restaurantId?: string): Promise<OrderResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
+    const target = await this.resolveRestaurantUuid(restaurantId);
     // `idempotencyKey` est un détail de transport : il ne part pas dans le corps.
     const { idempotencyKey, ...payload } = order;
 
-    return this.http.request<OrderResponse>(
-      `/api/public/restaurants/${encodeURIComponent(target)}/orders`,
-      {
-        method: 'POST',
-        body: payload,
-        // Rejouer une création de commande sans clé peut la dupliquer.
-        idempotencyKey: idempotencyKey ?? this.generateIdempotencyKey()
-      }
-    );
+    return this.http.request<OrderResponse>(`/api/public/restaurants/${encodeURIComponent(target)}/orders`, {
+      method: 'POST',
+      body: payload,
+      // Rejouer une création de commande sans clé peut la dupliquer.
+      idempotencyKey: idempotencyKey ?? this.generateIdempotencyKey()
+    });
   }
 
   /**
@@ -72,7 +63,7 @@ export class OrdersModule {
     location: EstimateDeliveryRequest | CustomerLocation,
     restaurantId?: string
   ): Promise<DeliveryEstimateResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
+    const target = await this.resolveRestaurantUuid(restaurantId);
     return this.http.request<DeliveryEstimateResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/estimate-delivery`,
       { method: 'POST', body: this.toEstimateRequest(location) }
@@ -108,11 +99,8 @@ export class OrdersModule {
    * ignorés, ce qui rendait le suivi invité définitivement 401). `requiresAuth`
    * permet au transport de rafraîchir la session sur 401.
    */
-  public async trackOrder(
-    orderId: string,
-    options: TrackOrderOptions = {}
-  ): Promise<OrderTrackingResponse> {
-    const target = this.resolveRestaurantId(options.restaurantId);
+  public async trackOrder(orderId: string, options: TrackOrderOptions = {}): Promise<OrderTrackingResponse> {
+    const target = await this.resolveRestaurantUuid(options.restaurantId);
     return this.http.request<OrderTrackingResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/${encodeURIComponent(orderId)}/track`,
       { method: 'GET', requiresAuth: true }
@@ -122,11 +110,8 @@ export class OrdersModule {
   /**
    * Annulation de commande par le client authentifié (cookie `customer_token`).
    */
-  public async cancelOrder(
-    orderId: string,
-    options: CancelOrderOptions = {}
-  ): Promise<OrderResponse> {
-    const target = this.resolveRestaurantId(options.restaurantId);
+  public async cancelOrder(orderId: string, options: CancelOrderOptions = {}): Promise<OrderResponse> {
+    const target = await this.resolveRestaurantUuid(options.restaurantId);
     return this.http.request<OrderResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/${encodeURIComponent(orderId)}/cancel`,
       {
@@ -141,7 +126,7 @@ export class OrdersModule {
    * Suivi one-click via token signé (lien SMS/email).
    */
   public async trackOrderByToken(token: string, restaurantId?: string): Promise<OrderTrackingResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
+    const target = await this.resolveRestaurantUuid(restaurantId);
     return this.http.request<OrderTrackingResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/track-link`,
       { method: 'GET', params: { token } }
@@ -149,11 +134,78 @@ export class OrdersModule {
   }
 
   /**
+   * Surveille l'avancement d'une commande via un lien signé (token SMS/email).
+   *
+   * Même contrat d'arrêt automatique et de budget d'erreurs que `watchOrder`.
+   */
+  public watchOrderByToken(
+    token: string,
+    callback: (status: OrderTrackingResponse) => void,
+    options: {
+      intervalMs?: number;
+      onError?: (err: Error) => void;
+      restaurantId?: string;
+      maxDurationMs?: number;
+      maxConsecutiveErrors?: number;
+      unrefTimers?: boolean;
+    } = {}
+  ): () => void {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let consecutiveErrors = 0;
+    const interval = Math.max(options.intervalMs ?? 5000, 50);
+    const maxDuration = options.maxDurationMs ?? 30 * 60 * 1000;
+    const maxErrors = Math.max(1, options.maxConsecutiveErrors ?? 5);
+    const startedAt = Date.now();
+    const terminalStatuses: OrderStatus[] = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUSED', 'REFUNDED'];
+
+    const schedule = (delayMs: number): void => {
+      timer = setTimeout(poll, delayMs);
+      if (options.unrefTimers) {
+        (timer as unknown as { unref?: () => void }).unref?.();
+      }
+    };
+
+    const poll = async () => {
+      if (stopped) return;
+      try {
+        const tracking = await this.trackOrderByToken(token, options.restaurantId);
+        if (stopped) return;
+        consecutiveErrors = 0;
+        callback(tracking);
+        if (terminalStatuses.includes(tracking.status)) {
+          return;
+        }
+      } catch (err: any) {
+        consecutiveErrors++;
+        if (!stopped && options.onError) {
+          options.onError(err instanceof Error ? err : new Error(String(err)));
+        }
+        if (stopped || consecutiveErrors >= maxErrors) {
+          return;
+        }
+      }
+      if (!stopped && Date.now() - startedAt < maxDuration) {
+        schedule(interval);
+      }
+    };
+
+    schedule(0);
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }
+
+  /**
    * Menu du restaurant pour la page de commande.
    * `locale` (`fr`|`en`|`ar`) doit être publiée, sinon 404 `LOCALE_NOT_PUBLISHED`.
    */
-  public async getOrderingMenu(restaurantId?: string, locale?: 'fr' | 'en' | 'ar'): Promise<PublicMenuResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
+  public async getOrderingMenu(
+    restaurantId?: string,
+    locale?: 'fr' | 'en' | 'ar'
+  ): Promise<PublicMenuResponse> {
+    const target = await this.resolveRestaurantUuid(restaurantId);
     return this.http.request<PublicMenuResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/menu`,
       { method: 'GET', params: locale ? { locale } : undefined }
@@ -174,7 +226,7 @@ export class OrdersModule {
         'MISSING_CONTACT'
       );
     }
-    const target = this.resolveRestaurantId(restaurantId);
+    const target = await this.resolveRestaurantUuid(restaurantId);
     return this.http.request<StagedCartResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/cart/stage`,
       { method: 'POST', body: cart }
@@ -185,7 +237,7 @@ export class OrdersModule {
    * Restaure un panier mis de côté à partir de son `recoveryToken`.
    */
   public async restoreCart(recoveryToken: string, restaurantId?: string): Promise<StagedCartResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
+    const target = await this.resolveRestaurantUuid(restaurantId);
     if (!recoveryToken) {
       throw new RestorinoApiError(400, 'recoveryToken est requis.', 'MISSING_RECOVERY_TOKEN');
     }
@@ -199,7 +251,7 @@ export class OrdersModule {
    * Paramètres publics du restaurant (taxe, couleurs, devise, logo).
    */
   public async getSettings(restaurantId?: string): Promise<PublicRestaurantSettingsResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
+    const target = await this.resolveRestaurantUuid(restaurantId);
     return this.http.request<PublicRestaurantSettingsResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/settings`,
       { method: 'GET' }
@@ -213,7 +265,7 @@ export class OrdersModule {
     reservation: CreateReservationRequest,
     restaurantId?: string
   ): Promise<ReservationResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
+    const target = await this.resolveRestaurantUuid(restaurantId);
     return this.http.request<ReservationResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/reservations`,
       {
@@ -232,7 +284,7 @@ export class OrdersModule {
     verification: ReservationTrackingVerification,
     restaurantId?: string
   ): Promise<ReservationResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
+    const target = await this.resolveRestaurantUuid(restaurantId);
     return this.http.request<ReservationResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/reservations/${encodeURIComponent(reservationNumber)}/track`,
       {
@@ -253,7 +305,7 @@ export class OrdersModule {
     verification: CancelReservationRequest,
     restaurantId?: string
   ): Promise<ReservationResponse> {
-    const target = this.resolveRestaurantId(restaurantId);
+    const target = await this.resolveRestaurantUuid(restaurantId);
     return this.http.request<ReservationResponse>(
       `/api/public/restaurants/${encodeURIComponent(target)}/orders/reservations/${encodeURIComponent(reservationNumber)}/cancel`,
       {
@@ -342,4 +394,3 @@ export class OrdersModule {
     };
   }
 }
-

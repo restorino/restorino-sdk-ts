@@ -9,7 +9,7 @@
 - [README](./README.md) — install, deployment, security guarantees.
 
 ## Ground truth
-- Package: `@restorino/sdk` (v1.3.0, zero runtime dependencies)
+- Package: `@restorino/sdk` (v1.4.0, zero runtime dependencies)
 - Types: `dist/index.d.ts`
 - Single-file bundle: `dist-bundle/restorino-sdk.ts`
 - All money values are `number`; all dates are ISO-8601 strings.
@@ -25,10 +25,19 @@
   unreliable in cookie mode. Serve same-origin with the API (BFF/rewrites).
 - Do **not** persist tokens in `localStorage` (the default `storageType` is memory).
 - **Storefront scope only.** Calls outside `/api/public/**`,
-  `/api/auth/customers/**`, `/api/customers/**`,
-  `/api/notifications/customers/**` and public vitrine reads throw
-  `OUT_OF_SCOPE_ENDPOINT` before leaving the browser. There is no API-key
-  support: the only credential is the customer cookie.
+  `/api/auth/customers/**`, `/api/customers/**`, the exact customer inbox
+  paths (`my-inbox`, `unread-count`, `{id}/read`, `read-all`) and narrow public
+  vitrine/hours/live-stats/external-review reads throw `OUT_OF_SCOPE_ENDPOINT`
+  before leaving the browser. The guard is defense-in-depth; the backend stays
+  authoritative. There is no API-key support: the only credential is the
+  customer cookie.
+- **Server runtimes use a per-request client.** `createServerClient({ baseUrl,
+  restaurantId, cookieHeader, csrfToken })` keeps state in memory and forwards
+  the incoming request's cookies; never share an authenticated server client
+  between requests. Browser-only default clients read `document.cookie` for CSRF.
+- **Errors:** `RestorinoApiError` exposes `status`, `code`/`error`, `field?`,
+  `requestId?`, `retryAfterMs?` and `retryable`. Invalid 2xx JSON throws
+  `INVALID_RESPONSE`; stalled response bodies time out with `408`.
 - Order creation uses `deliveryMethod` (`delivery|takeout|dine-in`) and lowercase
   `paymentMethod`, requires `termsAccepted: true`, and each item requires `totalPrice`.
 - Never submit `total`/`tax` — the server recomputes and rejects drift.

@@ -7,11 +7,7 @@
  * @param currency Code ISO de la devise (défaut: 'EUR')
  * @param locale Locale BCP 47 (défaut: 'fr-FR')
  */
-export function formatCurrency(
-  amount: number,
-  currency = 'EUR',
-  locale = 'fr-FR'
-): string {
+export function formatCurrency(amount: number, currency = 'EUR', locale = 'fr-FR'): string {
   if (typeof amount !== 'number' || isNaN(amount)) {
     return `0,00 ${currency}`;
   }

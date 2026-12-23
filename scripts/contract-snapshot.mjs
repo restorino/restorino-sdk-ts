@@ -93,7 +93,15 @@ const ENDPOINTS = [
   ['GET', '/api/public/deliveries/track/{trackingNumber}'],
   ['POST', '/api/public/live-agent/{restaurantSlug}/session'],
   ['POST', '/api/public/restaurants/{restaurantId}/orders/cart/stage'],
-  ['GET', '/api/public/restaurants/{restaurantId}/orders/cart/restore']
+  ['GET', '/api/public/restaurants/{restaurantId}/orders/cart/restore'],
+  ['GET', '/api/customers/loyalty/qrcode'],
+  ['GET', '/api/menu/restaurant/{restaurantId}/live-stats'],
+  ['GET', '/api/menu/restaurant/{restaurantId}/products/live-stats'],
+  ['GET', '/api/menu/restaurant/{restaurantId}/products/{productId}/related'],
+  ['GET', '/api/restaurant-hours/{restaurantId}/business-hours/public'],
+  ['GET', '/api/restaurant-hours/{restaurantId}/special-hours/public'],
+  ['GET', '/api/restaurant-hours/{restaurantId}/status'],
+  ['GET', '/api/v1/reviews/external/public/{restaurantId}']
 ];
 
 /** DTOs the SDK types mirror. */
@@ -119,7 +127,12 @@ const SCHEMAS = [
   'RestaurantSearchResponse',
   'NotificationInboxItemResponse',
   'OrderRatingDTO',
-  'LoyaltyReward'
+  'LoyaltyReward',
+  'BusinessHoursResponse',
+  'SpecialHoursResponse',
+  'RestaurantStatusResponse',
+  'ExternalReviewSummaryResponse',
+  'ProductResponse'
 ];
 
 function parseArgs(argv) {
@@ -154,6 +167,12 @@ function summarize(schema, depth = 0, components = {}) {
     return { type: 'array', items };
   }
 
+  // Primitive/binary responses (e.g. the loyalty QR PNG) have no properties:
+  // keep their type so the snapshot does not reduce them to an empty object.
+  if (!schema.$ref && !schema.allOf && !schema.properties && schema.type && schema.type !== 'object') {
+    return { type: schema.type, ...(schema.format ? { format: schema.format } : {}) };
+  }
+
   const merged = { ...schema };
   if (Array.isArray(schema.allOf)) {
     merged.properties = { ...(schema.properties ?? {}) };
@@ -169,9 +188,11 @@ function summarize(schema, depth = 0, components = {}) {
   const enums = {};
   for (const key of Object.keys(merged.properties ?? {}).sort()) {
     const value = merged.properties[key];
-    properties[key] = value?.$ref ? `ref:${value.$ref.split('/').pop()}`
-      : value?.type === 'array' ? `array:${value.items?.$ref ? value.items.$ref.split('/').pop() : (value.items?.type ?? 'any')}`
-      : (value?.type ?? 'object');
+    properties[key] = value?.$ref
+      ? `ref:${value.$ref.split('/').pop()}`
+      : value?.type === 'array'
+        ? `array:${value.items?.$ref ? value.items.$ref.split('/').pop() : (value.items?.type ?? 'any')}`
+        : (value?.type ?? 'object');
     if (Array.isArray(value?.enum)) enums[key] = [...value.enum];
   }
 
@@ -213,10 +234,7 @@ for (const [method, endpoint] of ENDPOINTS) {
   const pickResponseSchema = () => {
     const content = responseKey ? operation.responses[responseKey]?.content : undefined;
     if (!content) return undefined;
-    const media =
-      content['application/json'] ??
-      content['*/*'] ??
-      Object.values(content)[0];
+    const media = content['application/json'] ?? content['*/*'] ?? Object.values(content)[0];
     return media?.schema;
   };
 
@@ -277,3 +295,46 @@ if (capturedResponses === 0) {
   console.error('❌ No response schema captured — the summarizer is not reading this spec shape.');
   process.exit(1);
 }
+
+// Endpoints that already return concrete schemas. If springdoc loses one of
+// them (e.g. a controller regresses to ResponseEntity<Object>), fail loudly
+// instead of silently capturing an empty `{ properties: {} }` object.
+const CONCRETE_RESPONSE_ENDPOINTS = [
+  'POST /api/auth/customers/login',
+  'GET /api/auth/customers/me',
+  'GET /api/public/restaurants/{restaurantId}',
+  'GET /api/public/restaurants/{restaurantId}/orders/{orderId}/track',
+  'POST /api/public/restaurants/{restaurantId}/orders/estimate-delivery',
+  'GET /api/restaurant-hours/{restaurantId}/business-hours/public',
+  'GET /api/restaurant-hours/{restaurantId}/special-hours/public',
+  'GET /api/restaurant-hours/{restaurantId}/status',
+  'GET /api/v1/reviews/external/public/{restaurantId}',
+  'GET /api/menu/restaurant/{restaurantId}/products/{productId}/related',
+  'GET /api/customers/loyalty/qrcode'
+];
+
+const hasConcreteResponseShape = (entry) => {
+  const response = entry?.response;
+  if (!response) return false;
+  if (response.type === 'array') {
+    const items = response.items;
+    return Boolean(items && (items.ref || Object.keys(items.properties ?? {}).length > 0));
+  }
+  if (response.type && response.type !== 'object') return true;
+  return Boolean(response.required && Object.keys(response.properties ?? {}).length > 0);
+};
+
+const missingConcreteResponses = CONCRETE_RESPONSE_ENDPOINTS.filter(
+  (endpoint) => endpoint in endpoints && !hasConcreteResponseShape(endpoints[endpoint])
+);
+if (missingConcreteResponses.length > 0) {
+  console.error(`❌ Concrete response schema lost for: ${missingConcreteResponses.join(', ')}`);
+  process.exit(1);
+}
+const genericResponses = Object.values(endpoints).filter((entry) => {
+  const response = entry.response;
+  return response && response.required && Object.keys(response.properties ?? {}).length === 0;
+}).length;
+console.log(
+  `   generic responses: ${genericResponses}/${Object.keys(endpoints).length} (ResponseEntity<Object>/Map handlers)`
+);

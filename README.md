@@ -54,8 +54,8 @@
 | Feature | Description |
 | :--- | :--- |
 | **Fully Typed (TypeScript)** | Autocomplete, strict input/output DTOs, and compile-time contract safety. |
-| **Dual Build (ESM + CJS)** | Compatible with Next.js (App & Pages Router), Vite, Remix, Astro, Node.js, and browser environments. |
-| **Zero External Runtime Dependencies** | Lightweight footprint (`≈188 kB` packaged) with zero bloated third-party dependencies. |
+| **Dual Build (ESM + CJS)** | Compatible with Next.js (App & Pages Router), Vite, Remix, Astro, browser environments, and Node.js (public reads; server cookie sessions via per-request `createServerClient`). |
+| **Zero External Runtime Dependencies** | Measured footprint (`≈247 kB` packed / ≈1.53 MB unpacked, including source maps and the single-file bundle) with zero runtime dependencies. |
 | **1-File Standalone Bundle** | Single-file zero-install export (`dist-bundle/restorino-sdk.ts`) for AI visual site builders (**Lovable.dev**, **v0.dev**, **Bolt.new**). |
 | **Built-in Resilience** | Exponential backoff, jittered retries on 503/network failure, and automatic 401 token refresh. |
 | **Enterprise Security Sandbox** | Client-side allowlist preventing path traversal, SSRF, CRLF header injection, and unauthorized admin API calls. |
@@ -103,6 +103,8 @@ The SDK is organized into intuitive, strongly-typed namespaces accessible from t
 
 ### 1. Initialize Client
 
+**Browser (client components / SPA)** — create one client for the page:
+
 ```typescript
 import { RestorinoClient } from '@restorino/sdk';
 
@@ -114,6 +116,32 @@ export const restorino = new RestorinoClient({
   retries: 2,                // Retries transient 503 or network errors
 });
 ```
+
+**Server (Next.js Route Handler / Server Action / SSR)** — create a fresh client
+**per request** with the incoming request cookies; never share a module-level
+singleton between users:
+
+```typescript
+import { createServerClient } from '@restorino/sdk';
+import { cookies, headers } from 'next/headers';
+
+export async function getServerRestorino() {
+  const cookieHeader = (await headers()).get('cookie') ?? '';
+  const csrfToken = (await cookies()).get('XSRF-TOKEN')?.value;
+  return createServerClient({
+    baseUrl: process.env.RESTORINO_API_URL!, // Node must know the absolute API URL
+    restaurantId: process.env.RESTAURANT_ID!,
+    cookieHeader,
+    csrfToken,
+  });
+}
+```
+
+**Runtime matrix:** cookie-session flows work in a browser origin (or through a
+same-origin BFF). Public read helpers also work in Node.js ≥22. Native React
+Native, Edge and Deno runtimes are not part of the tested support matrix.
+Token persistence defaults to `memory`; if you opt into browser storage, keys
+are automatically namespaced by `tenantId`/`restaurantId`.
 
 **Exactly two values are required:** `baseUrl` and `restaurantId`. There is no
 other required environment variable — `tenantId` is optional and only useful
@@ -132,8 +160,11 @@ menu.categories.forEach((category) => {
   console.log(`\n--- ${category.name} ---`);
   category.products.forEach((product) => {
     console.log(`${product.name} - ${product.price}€`);
-    if (product.allergens?.length) {
-      console.log(`  Allergens: ${product.allergens.join(', ')}`);
+    if (product.allergens) {
+      const allergens = Array.isArray(product.allergens)
+        ? product.allergens.join(', ')
+        : product.allergens;
+      console.log(`  Allergens: ${allergens}`);
     }
   });
 });
@@ -164,6 +195,8 @@ const order = await restorino.orders.placeOrder({
     {
       productId: 'prod-truffle-burger-id',
       productName: 'Truffle Angus Burger',
+      // Optional product size: pick `sizes[].id` from the menu output
+      sizeId: 'size-large-id',
       quantity: 2,
       unitPrice: 18.5,
       totalPrice: 37,
@@ -325,10 +358,10 @@ import { RestorinoClient } from './lib/restorino-sdk';
 
 Restorino SDK enforces strict runtime sandboxing to prevent security vulnerabilities:
 
-1. **HttpOnly Cookie Architecture**: Tokens are stored in browser `HttpOnly; Secure; SameSite=Strict` cookies by default, preventing XSS token theft.
-2. **Double-Submit CSRF Protection**: Automatically converts `XSRF-TOKEN` cookie into `X-XSRF-TOKEN` request header for mutating calls.
+1. **HttpOnly Cookie Architecture**: Tokens are stored in browser `HttpOnly; Secure; SameSite=Strict` cookies by default, preventing XSS token theft. The SDK never persists tokens unless you explicitly opt into storage, and persisted keys are scoped per tenant/restaurant.
+2. **Double-Submit CSRF Protection**: Automatically converts `XSRF-TOKEN` cookie into `X-XSRF-TOKEN` request header for mutating calls (or uses an explicitly supplied `csrfToken` in server runtimes).
 3. **SSRF & Path Traversal Prevention**: Sanitizes all query parameters and validates `baseUrl` against dangerous schemes (`javascript:`, `data:`, `file:`, `//evil.com`).
-4. **Strict Scope Allowlist**: Administrative, Cashier (POS), and Staff endpoints are blocked client-side (`OUT_OF_SCOPE_ENDPOINT`) to safeguard platform isolation.
+4. **Defense-in-Depth Scope Allowlist**: Administrative, Cashier (POS), and Staff endpoints are blocked client-side (`OUT_OF_SCOPE_ENDPOINT`). The backend remains the authoritative authorization boundary.
 
 ---
 

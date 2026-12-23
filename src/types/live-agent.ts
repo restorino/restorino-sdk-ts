@@ -21,6 +21,12 @@ export interface LiveAgentSessionConfig {
    */
   grant?: string;
 
+  /** Nom du client transmis au serveur (`customerName`), optionnel. */
+  customerName?: string;
+
+  /** Mode de transcription vocale (`stt`), optionnel. */
+  stt?: string;
+
   /**
    * Callback déclenché lors de la réception d'un événement textuel ou transcript.
    * Le backend émet parfois `agent` : le SDK normalise en `assistant`.
@@ -67,6 +73,12 @@ export interface LiveAgentSessionConfig {
    * neuronale est indisponible, la réponse arrive en texte seul.
    */
   onTtsUnavailable?: (error: Error) => void;
+
+  /**
+   * Callback déclenché lorsque le serveur annonce `STT_UNAVAILABLE` : la parole
+   * n'a pas pu être transcrite, l'UI doit proposer la saisie texte.
+   */
+  onSttUnavailable?: (error: Error) => void;
 
   /**
    * Callback d'erreur.
@@ -129,7 +141,7 @@ export interface LiveAgentClientAction {
    * Corps de l'action. Pour `ACTION_RESERVATION_PENDING` / `ACTION_ORDER_PENDING`
    * il contient `actionId` et `action` (nom de l'outil serveur).
    */
-  payload: Record<string, any>;
+  payload: Record<string, unknown>;
   /** Identifiant à renvoyer via `confirmAction()` pour appliquer l'action. */
   actionId?: string;
 }
@@ -166,22 +178,33 @@ export type LiveAgentEvent =
   | 'interrupted'
   | 'sessionEnded'
   | 'ttsUnavailable'
+  | 'sttUnavailable'
   | 'error'
   | 'close';
 
 /**
  * Signature des écouteurs selon le type d'événement.
  */
-export type LiveAgentEventListener<E extends LiveAgentEvent> =
-  E extends 'transcript' ? (role: 'user' | 'assistant', text: string) => void :
-  E extends 'audio' ? (audioChunk: Uint8Array) => void :
-  E extends 'audioMeta' ? (meta: LiveAgentAudioMeta) => void :
-  E extends 'action' ? (action: LiveAgentClientAction) => void :
-  E extends 'status' ? (status: LiveAgentStatus) => void :
-  E extends 'interrupted' ? () => void :
-  E extends 'sessionEnded' ? (reason?: string) => void :
-  E extends 'ttsUnavailable' ? (error: Error) => void :
-  E extends 'error' ? (error: Error) => void :
-  E extends 'close' ? (info: LiveAgentCloseInfo) => void :
-  never;
-
+export type LiveAgentEventListener<E extends LiveAgentEvent> = E extends 'transcript'
+  ? (role: 'user' | 'assistant', text: string) => void
+  : E extends 'audio'
+    ? (audioChunk: Uint8Array) => void
+    : E extends 'audioMeta'
+      ? (meta: LiveAgentAudioMeta) => void
+      : E extends 'action'
+        ? (action: LiveAgentClientAction) => void
+        : E extends 'status'
+          ? (status: LiveAgentStatus) => void
+          : E extends 'interrupted'
+            ? () => void
+            : E extends 'sessionEnded'
+              ? (reason?: string) => void
+              : E extends 'ttsUnavailable'
+                ? (error: Error) => void
+                : E extends 'sttUnavailable'
+                  ? (error: Error) => void
+                  : E extends 'error'
+                    ? (error: Error) => void
+                    : E extends 'close'
+                      ? (info: LiveAgentCloseInfo) => void
+                      : never;

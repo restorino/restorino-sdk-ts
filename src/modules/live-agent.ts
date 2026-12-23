@@ -20,7 +20,8 @@ const NON_ACTION_FRAMES = new Set([
   'STATUS',
   'INTERRUPTED',
   'SESSION_ENDED',
-  'TTS_UNAVAILABLE'
+  'TTS_UNAVAILABLE',
+  'STT_UNAVAILABLE'
 ]);
 
 function isRecord(value: unknown): value is Record<string, any> {
@@ -33,9 +34,7 @@ function isRecord(value: unknown): value is Record<string, any> {
  */
 function isActionFrame(data: any): boolean {
   return (
-    typeof data.type === 'string' &&
-    data.type.startsWith('ACTION_') &&
-    !NON_ACTION_FRAMES.has(data.type)
+    typeof data.type === 'string' && data.type.startsWith('ACTION_') && !NON_ACTION_FRAMES.has(data.type)
   );
 }
 
@@ -72,7 +71,7 @@ function pickActionId(data: Record<string, any>): string | undefined {
 export class LiveAgentSession {
   private ws: WebSocket | null = null;
   private status: LiveAgentStatus = 'CONNECTING';
-  private listeners: Map<LiveAgentEvent, Set<Function>> = new Map();
+  private listeners: Map<LiveAgentEvent, Set<(...args: any[]) => void>> = new Map();
   private audioMeta: LiveAgentAudioMeta | null = null;
   private closed = false;
 
@@ -197,7 +196,9 @@ export class LiveAgentSession {
               const reason =
                 typeof data.message === 'string'
                   ? data.message
-                  : (typeof data.reason === 'string' ? data.reason : undefined);
+                  : typeof data.reason === 'string'
+                    ? data.reason
+                    : undefined;
               if (this.config.onSessionEnded) this.config.onSessionEnded(reason);
               this.emit('sessionEnded', reason);
               this.updateStatus('DISCONNECTED');
@@ -208,6 +209,12 @@ export class LiveAgentSession {
               const err = new Error(String(data.message || 'neural_voice_unavailable'));
               if (this.config.onTtsUnavailable) this.config.onTtsUnavailable(err);
               this.emit('ttsUnavailable', err);
+            } else if (data.type === 'STT_UNAVAILABLE') {
+              // La parole n'a pas pu être transcrite : l'UI doit proposer la saisie
+              // texte au lieu d'attendre une réponse qui ne viendra pas.
+              const err = new Error(String(data.message || 'voice_to_text_unavailable'));
+              if (this.config.onSttUnavailable) this.config.onSttUnavailable(err);
+              this.emit('sttUnavailable', err);
             } else if (data.type === 'ERROR' || data.error) {
               // Les erreurs serveur (`{"error":"SESSION_GRANT_REQUIRED"}`) n'ont
               // ni `type` ni `action` : sans cette branche elles étaient ignorées.
@@ -322,7 +329,10 @@ export class LiveAgentSession {
       return;
     }
     if (pcmData instanceof Uint8Array) {
-      this.ws.send(pcmData.buffer as ArrayBuffer);
+      // Un sous-tableau (ex. vue sur un tampon partagé) ne doit envoyer que
+      // sa plage utile : `pcmData.buffer` expédiait tout le tampon sous-jacent.
+      const view = pcmData.slice();
+      this.ws.send(view.buffer as ArrayBuffer);
     } else {
       this.ws.send(pcmData);
     }
@@ -331,9 +341,33 @@ export class LiveAgentSession {
   /**
    * Confirme une action proposée par l'agent (ajout au panier, réservation).
    * Sans cette confirmation, l'action reste en attente puis expire (5 min).
+   *
+   * `cartItems` (optionnel) transmet le panier affiché côté navigateur : le
+   * backend le préfère au snapshot `CART_STATE` en cache, garantissant que la
+   * commande vocale est tarifée sur ce que le client voit réellement.
    */
-  public confirmAction(actionId: string): void {
-    this.sendJson({ type: 'CONFIRM_ACTION', actionId });
+  public confirmAction(actionId: string, cartItems?: Array<Record<string, unknown>>): void {
+    const payload: Record<string, unknown> = { type: 'CONFIRM_ACTION', actionId };
+    if (Array.isArray(cartItems)) {
+      payload.cart = cartItems;
+    }
+    this.sendJson(payload);
+  }
+
+  /**
+   * Publie le panier courant côté navigateur (`CART_STATE`). Le backend le
+   * conserve (max 200 lignes) et le relit pour les actions vocales.
+   */
+  public sendCartState(items: Array<Record<string, unknown>>): void {
+    this.sendJson({ type: 'CART_STATE', items });
+  }
+
+  /**
+   * Signale la fin de la parole utilisateur (≈400 ms de silence) : le backend
+   * clôt immédiatement le tour sans attendre le timeout de silence du fournisseur.
+   */
+  public sendAudioStreamEnd(): void {
+    this.sendJson({ type: 'audio_stream_end' });
   }
 
   /**
@@ -401,29 +435,43 @@ export class LiveAgentModule {
       throw new Error("L'URL WebSocket doit obligatoirement commencer par 'ws://' ou 'wss://'.");
     }
 
+    const optionalParams = {
+      customerName: this.cleanQueryValue(config.customerName),
+      stt: this.cleanQueryValue(config.stt)
+    };
+
     // Un `grant` fourni par l'appelant évite l'aller-retour HTTP et garde
     // `connect()` synchrone (utile en SSR/test et pour les jetons pré-obtenus).
     if (config.grant) {
       const url = this.appendQuery(explicitWsUrl || this.buildDefaultWsUrl(), {
         restaurantSlug: slug,
-        grant: config.grant
+        grant: config.grant,
+        ...optionalParams
       });
       return new LiveAgentSession(config, url);
     }
 
-    return this.openSession(config, slug, explicitWsUrl);
+    return this.openSession(config, slug, explicitWsUrl, optionalParams);
+  }
+
+  private cleanQueryValue(value?: string): string | undefined {
+    if (typeof value !== 'string') return undefined;
+    const cleaned = value.replace(/[\r\n\x00-\x1F\x7F\u2028\u2029]/g, '').trim();
+    return cleaned.length > 0 ? cleaned : undefined;
   }
 
   /** Obtient le grant **avant** d'ouvrir le socket, et propage l'échec. */
   private async openSession(
     config: LiveAgentSessionConfig,
     slug: string,
-    explicitWsUrl?: string
+    explicitWsUrl: string | undefined,
+    optionalParams: { customerName?: string; stt?: string }
   ): Promise<LiveAgentSession> {
     const grant = await this.requestSessionGrant(slug);
     const url = this.appendQuery(explicitWsUrl || this.buildDefaultWsUrl(), {
       restaurantSlug: slug,
-      grant
+      grant,
+      ...optionalParams
     });
     return new LiveAgentSession(config, url);
   }
@@ -442,12 +490,17 @@ export class LiveAgentModule {
       );
     } catch (err) {
       if (err instanceof RestorinoApiError) {
+        // Conserve le code métier backend (`CUSTOMER_ACCOUNT_REQUIRED`,
+        // `PLAN_REQUIRED`, …) et son message : un client connecté refusé pour
+        // `voiceAgentCustomerOnly` ne doit pas lire « aucune connexion sans grant ».
+        const backendCode = err.error && err.error !== 'API_ERROR' ? ` ${err.error}` : '';
+        const detail = err.message ? ` ${err.message}` : '';
         const denied = new RestorinoApiError(
           err.status,
-          `Live Agent : grant de session refusé (HTTP ${err.status}). Le serveur rejette toute connexion sans grant (SESSION_GRANT_REQUIRED).`,
+          `Live Agent : grant de session refusé (HTTP ${err.status}${backendCode}).${detail} Le serveur rejette toute connexion sans grant (SESSION_GRANT_REQUIRED).`,
           'SESSION_GRANT_FAILED',
           err.field,
-          err
+          err.raw
         );
         // Conserve les métadonnées utiles au backoff et au support.
         denied.requestId = err.requestId;
