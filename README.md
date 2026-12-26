@@ -219,7 +219,7 @@ console.log(`Order confirmed! Tracking Code: ${order.orderNumber}`);
 // Email & Password login
 await restorino.auth.login({
   email: 'customer@example.com',
-  password: 'SecurePassword123!',
+  password: process.env.RESTORINO_PASSWORD!, // never hardcode credentials
 });
 
 // Or 1-Click Google Sign-In
